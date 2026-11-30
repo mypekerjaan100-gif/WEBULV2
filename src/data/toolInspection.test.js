@@ -108,7 +108,7 @@ assert(matrix.includes('tool-matrix-inspection'), 'Inspeksi harus berada di bari
 assert(matrix.includes('tool-unit-card'), 'Kartu unit harus berada di kolom inspeksi')
 assert(matrix.includes('open={Boolean(editor || (detailModal && detailItem))}'), 'Form inspeksi dan rincian harus terbuka sebagai modal fokus')
 assert(matrix.includes('tool-detail-tabs') && matrix.includes('Unit & Inspeksi'), 'Rincian unit harus memakai tab modal')
-assert(matrix.includes('tool-matrix-inspection-summary') && matrix.includes('Lihat unit'), 'Tabel utama harus menampilkan ringkasan unit')
+assert(matrix.includes('tool-matrix-inspection-summary') && matrix.includes('Lihat rincian'), 'Tabel utama harus menampilkan ringkasan unit')
 assert(matrix.includes('Simpan Inspeksi') && matrix.includes('Simpan Serah Terima'), 'Simpan form harus melalui modal')
 assert(matrix.includes('vehicleLabel'), 'Modal inspeksi harus menampilkan kendaraan alat')
 assert(matrix.includes('tool-modal-scope'), 'Modal inspeksi harus memperjelas unit dan alat')

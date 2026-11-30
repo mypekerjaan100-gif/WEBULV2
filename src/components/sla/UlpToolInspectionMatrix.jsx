@@ -707,10 +707,7 @@ export default function UlpToolInspectionMatrix({
                               </div>
                               <div className="tool-matrix-inspection-actions">
                                 <button type="button" className="tool-action-btn" onClick={() => openDetails(item, 'units')}>
-                                  <Icon name="layers" size={12} /> Lihat unit
-                                </button>
-                                <button type="button" className="tool-action-btn" onClick={() => openDetails(item, 'age')}>
-                                  <Icon name="calendar" size={12} /> Rincian umur &amp; bukti
+                                  <Icon name="layers" size={12} /> Lihat rincian
                                 </button>
                               </div>
                             </div>

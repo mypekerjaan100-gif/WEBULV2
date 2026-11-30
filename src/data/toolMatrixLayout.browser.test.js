@@ -76,7 +76,7 @@ try {
      assert.deepEqual(failures, [], `Layout at ${width}px`)
    }
    assert.equal(await page.locator('.tool-detail-unit-card').count(), 0)
-   await page.getByRole('button', { name: 'Lihat unit', exact: true }).click()
+   await page.getByRole('button', { name: 'Lihat rincian', exact: true }).click()
    await page.getByRole('dialog').waitFor()
    assert.equal(await page.locator('.tool-detail-unit-card').count(), 2)
    assert.equal(await page.getByRole('button', { name: 'Serah Terima', exact: true }).first().isDisabled(), true)
