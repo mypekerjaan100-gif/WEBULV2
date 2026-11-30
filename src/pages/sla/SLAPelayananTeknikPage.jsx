@@ -167,6 +167,9 @@ export default function SLAPelayananTeknikPage({
   onApprovalTargetHandled,
   revisionTarget = null,
   onRevisionTargetHandled,
+  revisionNotificationCount = 0,
+  revisionNotifications = [],
+  onOpenRevisionNotification,
   onApprovalChange,
   initialModule = null,
   initialPeriode = null,
@@ -1489,9 +1492,12 @@ export default function SLAPelayananTeknikPage({
             }}
             approvalTarget={canManageUp3Operations && periodKeyFromLabel(period) === approvalTarget?.periodMonth ? approvalTarget : null}
             onApprovalTargetHandled={onApprovalTargetHandled}
-            revisionTarget={activeRevisionToken === revisionTarget?.token && periodKeyFromLabel(period) === revisionTarget?.periodMonth ? revisionTarget : null}
-            onRevisionTargetHandled={onRevisionTargetHandled}
-            isAdminUlp={isAdminUlp}
+             revisionTarget={activeRevisionToken === revisionTarget?.token && periodKeyFromLabel(period) === revisionTarget?.periodMonth ? revisionTarget : null}
+             onRevisionTargetHandled={onRevisionTargetHandled}
+             revisionNotificationCount={revisionNotificationCount}
+             revisionNotifications={revisionNotifications}
+             onOpenRevisionNotification={onOpenRevisionNotification}
+             isAdminUlp={isAdminUlp}
           />
         )
       ) : moduleId === 'laporan-bbm' ? (

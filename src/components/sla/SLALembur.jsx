@@ -379,6 +379,9 @@ export default function SLALembur({
   onApprovalTargetHandled,
   revisionTarget = null,
   onRevisionTargetHandled,
+  revisionNotificationCount = 0,
+  revisionNotifications = [],
+  onOpenRevisionNotification,
   isAdminUlp = false,
 }) {
   const participantEmployeesById = useMemo(
@@ -2911,6 +2914,20 @@ export default function SLALembur({
             <Alert tone="warning" title="Lembur perlu revisi" className="lembur-readonly-notice lembur-revision-notice">
               {periodRevisionCount} peserta pada periode ini dikembalikan untuk direvisi. Gunakan tombol
               {' '}<strong>Revisi Pengajuan</strong> pada baris terkait sebelum batas revisi berakhir.
+            </Alert>
+          )}
+          {isAdminUlp && revisionNotificationCount > 0 && (
+            <Alert tone="danger" title="Ada lembur yang harus direvisi" className="lembur-readonly-notice lembur-revision-notice lembur-revision-global-notice">
+              <strong>{revisionNotificationCount} pengajuan lembur</strong> masih harus direvisi pada periode aktif atau periode sebelumnya.
+              {revisionNotifications[0] && onOpenRevisionNotification && (
+                <Button
+                  variant="secondary"
+                  size="small"
+                  onClick={() => onOpenRevisionNotification(revisionNotifications[0])}
+                >
+                  Buka revisi
+                </Button>
+              )}
             </Alert>
           )}
 

@@ -56,5 +56,8 @@ assert(lembur.includes('editDraft(match)'), 'Notifikasi revisi harus membuka edi
 assert(lembur.includes('periodRevisionCount'), 'Banner jumlah revisi periode aktif hilang')
 assert(lembur.includes('isAdminUlp && dataReady && periodRevisionCount > 0'), 'Banner hanya untuk Admin ULP dengan data siap')
 assert(lembur.includes("recordReviewStatus(record) === 'CORRECTION_REQUIRED' && !recordIsExpired(record)"), 'Banner harus menghitung revisi aktif saja')
+assert(lembur.includes('revisionNotificationCount'), 'Jumlah revisi lintas periode harus diteruskan')
+assert(lembur.includes('Ada lembur yang harus direvisi'), 'Tanda revisi global harus tampil')
+assert(lembur.includes('onOpenRevisionNotification'), 'Tanda revisi harus menyediakan akses membuka revisi')
 
 console.log(`Admin ULP revision notification tests passed: ${passed}`)

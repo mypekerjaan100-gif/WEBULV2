@@ -642,6 +642,9 @@ export default function App() {
   const slaModuleBadges = {
     lembur: slaApprovalCounts.lembur ?? 0,
   }
+  const revisionNotifications = visibleApprovalNotifications?.mode === 'revision'
+    ? (visibleApprovalNotifications.groups?.find((group) => group.id === 'lembur')?.items ?? [])
+    : []
 
   const viewAsOptions = [
     { id: 'super', name: 'Super Admin' },
@@ -724,10 +727,13 @@ export default function App() {
               selectedManagementScopeKey={selectedManagementScope?.key ?? ''}
               onManagementScopeChange={setSelectedManagementScopeKey}
               approvalTarget={approvalTarget}
-              onApprovalTargetHandled={() => setApprovalTarget(null)}
-              revisionTarget={revisionTarget}
-              onRevisionTargetHandled={() => setRevisionTarget(null)}
-              onApprovalChange={refreshApprovalNotifications}
+               onApprovalTargetHandled={() => setApprovalTarget(null)}
+               revisionTarget={revisionTarget}
+               onRevisionTargetHandled={() => setRevisionTarget(null)}
+               revisionNotificationCount={revisionNotifications.length}
+               revisionNotifications={revisionNotifications}
+               onOpenRevisionNotification={openApprovalNotification}
+               onApprovalChange={refreshApprovalNotifications}
               initialModule={slaRouteRequest?.module ?? null}
               initialPeriode={slaRouteRequest?.periode ?? null}
               routeRequest={slaRouteRequest}
