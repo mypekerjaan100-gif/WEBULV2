@@ -57,45 +57,70 @@ function agePhrase(months, label = 'Umur') {
   return months == null ? `${label} belum diketahui` : `${label} ${ageLabel(months)}`
 }
 
+function EvidenceGroup({ label, paths = [], emptyLabel = 'Belum ada bukti' }) {
+  return (
+    <div className="tool-evidence-group">
+      <h4><Icon name="camera" size={13} /> {label}</h4>
+      {paths.length ? <EvidenceThumbs paths={paths} /> : <span className="tool-evidence-empty">{emptyLabel}</span>}
+    </div>
+  )
+}
+
 function UnitDetailCard({ asset, highlightedIssueId, canViewToolIssues = false }) {
   const issue = canViewToolIssues ? asset.open_issue : null
   const status = assetStatus(issue ? asset : { ...asset, open_issue: null })
   const handover = asset.handover
   const age = issue ? issue.age_at_failure_months : asset.age_months
   const life = issue ? issue.standard_life_months : asset.useful_life_months
-  const verifiedAt = asset.latest_inspection?.inspected_at || handover?.resolved_at
+  const lastCheckedAt = asset.latest_inspection?.inspected_at || handover?.resolved_at
+  const lastCheckedLabel = asset.latest_inspection ? 'Inspeksi terakhir' : handover ? 'Serah terima terakhir' : 'Inspeksi terakhir'
   return (
-    <div className={`tool-unit-card ${issue ? 'is-issue' : ''} ${issue && String(issue.id) === String(highlightedIssueId) ? 'is-highlighted' : ''}`}>
+    <article className={`tool-unit-card ${issue ? 'is-issue' : ''} ${issue && String(issue.id) === String(highlightedIssueId) ? 'is-highlighted' : ''}`}>
       <div className="tool-unit-card-head">
-        <strong>Unit {asset.asset_sequence}</strong>
+        <div>
+          <span className="tool-unit-card-kicker">Unit {asset.asset_sequence}</span>
+          <strong>Rincian masa pakai & bukti</strong>
+        </div>
         <span className={`tool-badge tool-badge-${status.tone}`}>{status.label}</span>
       </div>
-      <span className="tool-muted">
-        {verifiedAt ? formatDateTime(verifiedAt) : 'Belum ada inspeksi'}
-      </span>
-      {asset.latest_inspection && (
-        <span className="tool-muted">{asset.latest_inspection.inspected_by_name || 'Petugas inspeksi'}</span>
-      )}
-      {!asset.latest_inspection && handover && (
-        <span className="tool-muted">Serah terima oleh {handover.resolved_by_name || 'petugas'}</span>
-      )}
-      {asset.commissioned_at && (
-        <span className="tool-muted">Alat pengganti · mulai pakai {formatDateTime(asset.commissioned_at)}</span>
-      )}
-      <span className="tool-muted">
-        {agePhrase(age)} · standar {life == null ? 'belum diisi' : ageLabel(life)}
-        {!issue && asset.remaining_months != null ? ` · sisa ${ageLabel(Math.max(0, asset.remaining_months))}` : ''}
-      </span>
+      <dl className="tool-age-facts">
+        <div>
+          <dt>Mulai pakai</dt>
+          <dd>{asset.commissioned_at ? formatDateTime(asset.commissioned_at) : 'Belum tercatat'}</dd>
+        </div>
+        <div>
+          <dt>{issue ? 'Umur saat rusak' : 'Umur saat ini'}</dt>
+          <dd>{age == null ? 'Belum diketahui' : ageLabel(age)}</dd>
+        </div>
+        <div>
+          <dt>Standar masa pakai</dt>
+          <dd>{life == null ? 'Belum diisi' : ageLabel(life)}</dd>
+        </div>
+        <div>
+          <dt>Sisa masa pakai</dt>
+          <dd>{!issue && asset.remaining_months != null ? ageLabel(Math.max(0, asset.remaining_months)) : issue ? 'Tidak tersedia saat issue terbuka' : 'Belum diketahui'}</dd>
+        </div>
+      </dl>
+      <div className="tool-age-inspection-meta">
+        <span><strong>{lastCheckedLabel}</strong> {lastCheckedAt ? formatDateTime(lastCheckedAt) : 'Belum ada inspeksi'}</span>
+        {asset.latest_inspection?.inspected_by_name && <span>Petugas: {asset.latest_inspection.inspected_by_name}</span>}
+        {!asset.latest_inspection && handover?.resolved_at && <span>Serah terima oleh {handover.resolved_by_name || 'petugas'}</span>}
+      </div>
       {issue?.note && <span className="tool-unit-note">{issue.note}</span>}
       {issue?.damaged_before_life && <span className="tool-warning">Rusak sebelum masa pakai</span>}
-      <EvidenceThumbs paths={asset.latest_inspection?.photo_paths || []} />
-      {handover && (
-        <>
-          <span className="tool-muted">Bukti serah terima</span>
-          <EvidenceThumbs paths={handover.photo_paths || []} />
-        </>
-      )}
-    </div>
+      <div className="tool-evidence-groups">
+        <EvidenceGroup
+          label="Bukti inspeksi/kerusakan"
+          paths={asset.latest_inspection?.photo_paths || []}
+          emptyLabel="Belum ada bukti inspeksi"
+        />
+        <EvidenceGroup
+          label="Bukti serah terima"
+          paths={handover?.photo_paths || []}
+          emptyLabel={handover ? 'Belum ada bukti serah terima' : 'Belum ada serah terima'}
+        />
+      </div>
+    </article>
   )
 }
 
@@ -115,23 +140,33 @@ function UnitInspectionCard({
   const status = assetStatus(issue ? asset : { ...asset, open_issue: null })
   const checkedAt = asset.latest_inspection?.inspected_at || asset.handover?.resolved_at
   const highlighted = issue && String(issue.id) === String(highlightedIssueId)
+  const showResolve = Boolean(issue && canResolveIssue && !future)
+  const showInspect = Boolean(!underlyingIssue && canInspect && canViewToolIssues && !future)
+  const showReadOnly = Boolean(!underlyingIssue && !canInspect)
+  const hasMeta = Boolean(
+    asset.latest_inspection?.inspected_by_name
+      || (!asset.latest_inspection && asset.handover?.resolved_at),
+  )
 
   return (
-    <article className={`tool-detail-unit-card ${issue ? 'is-issue' : ''} ${highlighted ? 'is-highlighted' : ''}`}>
+    <article className={`tool-detail-unit-card tool-detail-unit-card-compact ${issue ? 'is-issue' : ''} ${highlighted ? 'is-highlighted' : ''}`}>
       <div className="tool-detail-unit-head">
         <div className="tool-detail-unit-title">
           <span className="tool-unit-id">Unit {asset.asset_sequence}</span>
-          <strong>{asset.equipment_name}</strong>
+          <span className="tool-detail-unit-caption">
+            {checkedAt ? `Terakhir diperiksa ${formatDateTime(checkedAt)}` : 'Belum ada inspeksi'}
+          </span>
         </div>
         <span className={`tool-badge tool-badge-${status.tone}`}>{status.label}</span>
       </div>
-      <div className="tool-detail-unit-meta">
-        <span>{checkedAt ? `Terakhir diperiksa ${formatDateTime(checkedAt)}` : 'Belum ada inspeksi'}</span>
-        {asset.latest_inspection?.inspected_by_name && <span>oleh {asset.latest_inspection.inspected_by_name}</span>}
-        {!asset.latest_inspection && asset.handover?.resolved_at && (
-          <span>Serah terima oleh {asset.handover.resolved_by_name || 'petugas'}</span>
-        )}
-      </div>
+      {hasMeta && (
+        <div className="tool-detail-unit-meta">
+          {asset.latest_inspection?.inspected_by_name && <span>oleh {asset.latest_inspection.inspected_by_name}</span>}
+          {!asset.latest_inspection && asset.handover?.resolved_at && (
+            <span>Serah terima oleh {asset.handover.resolved_by_name || 'petugas'}</span>
+          )}
+        </div>
+      )}
       {issue?.note && <p className="tool-detail-unit-note">{issue.note}</p>}
       {issue && (
         <span className="tool-detail-unit-hint">
@@ -141,67 +176,119 @@ function UnitInspectionCard({
             : 'Menunggu verifikasi Koordinator ULP'}
         </span>
       )}
-      <div className="tool-detail-unit-actions">
-        {issue && canResolveIssue && !future && (
-          <button
-            type="button"
-            className="tool-action-btn is-warning"
-            disabled={submitting || !issue.handover_verified_at}
-            onClick={() => onResolve?.(asset)}
-          >
-            <Icon name="refresh-cw" size={12} /> Serah Terima
-          </button>
-        )}
-        {!underlyingIssue && canInspect && canViewToolIssues && !future && (
-          <button
-            type="button"
-            className="tool-action-btn"
-            disabled={submitting}
-            onClick={() => onInspect?.(asset)}
-          >
-            <Icon name="shield" size={12} /> Inspeksi
-          </button>
-        )}
-        {!underlyingIssue && !canInspect && (
-          <span className="tool-detail-unit-hint">
-            <Icon name="shield" size={12} /> Hanya lihat
-          </span>
-        )}
-      </div>
+      {(showResolve || showInspect || showReadOnly) && (
+        <div className="tool-detail-unit-actions">
+          {showResolve && (
+            <button
+              type="button"
+              className="tool-action-btn is-warning"
+              disabled={submitting || !issue.handover_verified_at}
+              onClick={() => onResolve?.(asset)}
+            >
+              <Icon name="refresh-cw" size={12} /> Serah Terima
+            </button>
+          )}
+          {showInspect && (
+            <button
+              type="button"
+              className="tool-action-btn"
+              disabled={submitting}
+              onClick={() => onInspect?.(asset)}
+            >
+              <Icon name="shield" size={12} /> Inspeksi
+            </button>
+          )}
+          {showReadOnly && (
+            <span className="tool-detail-unit-hint">
+              <Icon name="shield" size={12} /> Hanya lihat
+            </span>
+          )}
+        </div>
+      )}
     </article>
   )
 }
 
-function ToolHistoryList({ entries = [] }) {
+function ToolHistoryList({ entries = [], assets = [] }) {
   if (!entries.length) {
     return <p className="tool-muted">Belum ada riwayat penggantian untuk alat ini.</p>
   }
 
+  const orderedEntries = [...entries].sort((a, b) => {
+    const aTime = new Date(a.resolved_at || a.handover_verified_at || a.opened_at || 0).getTime()
+    const bTime = new Date(b.resolved_at || b.handover_verified_at || b.opened_at || 0).getTime()
+    return bTime - aTime
+  })
+
   return (
-    <ul className="tool-history-list tool-history-modal-list">
-      {entries.map((entry) => (
-        <li key={entry.issue_id}>
-          <div>
-            <strong>{entry.equipment_name}</strong>
-            <span>Rusak {formatDateTime(entry.opened_at)} · diganti {formatDateTime(entry.resolved_at)}</span>
-            {entry.handover_verified_at && (
-              <span>Diverifikasi {formatDateTime(entry.handover_verified_at)} · {entry.handover_verified_by_name}</span>
-            )}
-          </div>
-          <div>
-            <span className="tool-muted">
-              {agePhrase(entry.age_at_failure_months, 'Umur saat rusak')} · standar {entry.standard_life_months == null ? 'belum diisi' : ageLabel(entry.standard_life_months)}
-            </span>
-            {entry.damaged_before_life && <span className="tool-warning">Rusak sebelum masa pakai</span>}
-            {entry.resolution_note && <span className="tool-note">{entry.resolution_note}</span>}
-            {entry.inspection_photo_paths?.length > 0 && <span className="tool-muted">Bukti kerusakan</span>}
-            <EvidenceThumbs paths={entry.inspection_photo_paths || []} />
-            <span className="tool-muted">Bukti serah terima</span>
-            <EvidenceThumbs paths={entry.handover_photo_paths || []} />
-          </div>
-        </li>
-      ))}
-    </ul>
+    <ol className="tool-history-timeline">
+      {orderedEntries.map((entry) => {
+        const sequence = assets.find((asset) => String(asset.id) === String(entry.asset_id))?.asset_sequence
+        return (
+          <li key={entry.issue_id} className="tool-history-timeline-item">
+            <span className="tool-history-timeline-marker"><Icon name="refresh-cw" size={13} /></span>
+            <article className="tool-history-entry">
+              <div className="tool-history-entry-head">
+                <div>
+                  <span className="tool-history-eyebrow">Penggantian alat</span>
+                  <strong>{sequence ? `Unit ${sequence}` : 'Unit alat'}</strong>
+                </div>
+                <span className="tool-history-status">Selesai</span>
+              </div>
+              <div className="tool-history-events">
+                <div className="tool-history-event">
+                  <span className="tool-history-event-dot is-danger" />
+                  <div>
+                    <strong>Kerusakan dicatat</strong>
+                    <span>{formatDateTime(entry.opened_at)}</span>
+                  </div>
+                </div>
+                {entry.handover_verified_at && (
+                  <div className="tool-history-event">
+                    <span className="tool-history-event-dot is-warning" />
+                    <div>
+                      <strong>Serah terima diverifikasi</strong>
+                      <span>{formatDateTime(entry.handover_verified_at)} · {entry.handover_verified_by_name || 'Koordinator ULP'}</span>
+                    </div>
+                  </div>
+                )}
+                <div className="tool-history-event">
+                  <span className="tool-history-event-dot is-success" />
+                  <div>
+                    <strong>Alat pengganti diserahterimakan</strong>
+                    <span>{formatDateTime(entry.resolved_at)}{entry.resolved_by_name ? ` · ${entry.resolved_by_name}` : ''}</span>
+                  </div>
+                </div>
+              </div>
+              <dl className="tool-history-facts">
+                <div>
+                  <dt>Umur saat rusak</dt>
+                  <dd>{entry.age_at_failure_months == null ? 'Belum diketahui' : ageLabel(entry.age_at_failure_months)}</dd>
+                </div>
+                <div>
+                  <dt>Standar masa pakai</dt>
+                  <dd>{entry.standard_life_months == null ? 'Belum diisi' : ageLabel(entry.standard_life_months)}</dd>
+                </div>
+              </dl>
+              {entry.damaged_before_life && <span className="tool-warning">Rusak sebelum masa pakai</span>}
+              {entry.resolution_note && <p className="tool-history-note">{entry.resolution_note}</p>}
+              <div className="tool-evidence-groups">
+                <EvidenceGroup
+                  label="Bukti kerusakan"
+                  paths={entry.inspection_photo_paths || []}
+                  emptyLabel="Belum ada bukti kerusakan"
+                />
+                <EvidenceGroup
+                  label="Bukti serah terima"
+                  paths={entry.handover_photo_paths || []}
+                  emptyLabel="Belum ada bukti serah terima"
+                />
+              </div>
+            </article>
+          </li>
+        )
+      })}
+    </ol>
   )
 }
 
@@ -218,7 +305,6 @@ function ToolDetailContent({
   future = false,
   submitting = false,
   highlightedIssueId = null,
-  vehicleLabel = '',
   onInspect,
   onResolve,
 }) {
@@ -228,7 +314,33 @@ function ToolDetailContent({
     const issue = canViewToolIssues ? asset.open_issue : null
     return assetStatus(issue ? asset : { ...asset, open_issue: null }).tone === 'success'
   }).length
-  const attentionCount = assets.length - goodCount
+  const statusForAsset = (asset) => {
+    const issue = canViewToolIssues ? asset.open_issue : null
+    return assetStatus(issue ? asset : { ...asset, open_issue: null })
+  }
+  const attentionAssets = assets.filter((asset) => {
+    const checked = Boolean(asset.latest_inspection || asset.handover?.resolved_at)
+    return !checked || statusForAsset(asset).tone === 'danger'
+  })
+  const attentionCount = attentionAssets.length
+  const [unitFilter, setUnitFilter] = useState('all')
+  const [selectedAssetId, setSelectedAssetId] = useState(() => assets[0]?.id ?? null)
+
+  useEffect(() => {
+    setSelectedAssetId((current) => (
+      assets.some((asset) => String(asset.id) === String(current))
+        ? current
+        : assets[0]?.id ?? null
+    ))
+  }, [assets])
+
+  const uncheckedAssets = assets.filter((asset) => !asset.latest_inspection && !asset.handover?.resolved_at)
+  const filteredAssets = unitFilter === 'unchecked'
+    ? uncheckedAssets
+    : unitFilter === 'attention'
+      ? attentionAssets
+      : assets
+  const selectedAsset = assets.find((asset) => String(asset.id) === String(selectedAssetId)) || assets[0] || null
   const tabs = [
     { id: 'units', label: 'Unit & Inspeksi', count: assets.length },
     { id: 'age', label: 'Umur & Bukti', count: assets.length },
@@ -239,9 +351,9 @@ function ToolDetailContent({
     <div className="tool-detail-content">
       <div className="tool-detail-summary">
         <div>
-          <span className="tool-detail-eyebrow">Rincian peralatan</span>
-          <strong>{item.name}</strong>
-          <span>{vehicleLabel ? `${vehicleLabel} · ` : ''}{item.unit}{item.specification ? ` · ${item.specification}` : ''}</span>
+          <span className="tool-detail-eyebrow">Informasi alat</span>
+          <strong>{item.unit}{item.specification ? ` · ${item.specification}` : ''}</strong>
+          <span>Gunakan tab di bawah untuk melihat status, masa pakai, dan riwayat.</span>
         </div>
         <div className="tool-detail-summary-meta">
           <span><strong>{assets.length}</strong> unit fisik</span>
@@ -279,23 +391,49 @@ function ToolDetailContent({
               <div className={attentionCount > 0 ? 'is-warning' : ''}><strong>{attentionCount}</strong><span>Perlu perhatian</span></div>
             </div>
           </div>
-          {assets.length ? (
-            <div className="tool-detail-unit-list">
-              {assets.map((asset) => (
-                <UnitInspectionCard
-                  key={asset.id}
-                  asset={asset}
-                  canInspect={canInspect}
-                  canResolveIssue={canResolveIssue}
-                  canViewToolIssues={canViewToolIssues}
-                  future={future}
-                  submitting={submitting}
-                  highlightedIssueId={highlightedIssueId}
-                  onInspect={(target) => onInspect?.(item, target)}
-                  onResolve={(target) => onResolve?.(item, target)}
-                />
-              ))}
+          {assets.length > 0 && (
+            <div className="tool-unit-filter-bar" role="group" aria-label="Filter unit inspeksi">
+              <span className="tool-unit-filter-label">Tampilkan</span>
+              <div className="tool-unit-filter-options">
+                {[
+                  { id: 'all', label: 'Semua', count: assets.length },
+                  { id: 'unchecked', label: 'Belum diperiksa', count: uncheckedAssets.length },
+                  { id: 'attention', label: 'Perlu perhatian', count: attentionCount },
+                ].map((filter) => (
+                  <button
+                    key={filter.id}
+                    type="button"
+                    className={`tool-unit-filter ${unitFilter === filter.id ? 'is-active' : ''}`}
+                    aria-pressed={unitFilter === filter.id}
+                    onClick={() => setUnitFilter(filter.id)}
+                  >
+                    {filter.label}<span>{filter.count}</span>
+                  </button>
+                ))}
+              </div>
             </div>
+          )}
+          {assets.length ? (
+            filteredAssets.length ? (
+              <div className="tool-detail-unit-list">
+                {filteredAssets.map((asset) => (
+                  <UnitInspectionCard
+                    key={asset.id}
+                    asset={asset}
+                    canInspect={canInspect}
+                    canResolveIssue={canResolveIssue}
+                    canViewToolIssues={canViewToolIssues}
+                    future={future}
+                    submitting={submitting}
+                    highlightedIssueId={highlightedIssueId}
+                    onInspect={(target) => onInspect?.(item, target)}
+                    onResolve={(target) => onResolve?.(item, target)}
+                  />
+                ))}
+              </div>
+            ) : (
+              <div className="tool-detail-empty">Tidak ada unit yang sesuai dengan filter ini.</div>
+            )
           ) : (
             <div className="tool-detail-empty">Belum ada unit fisik untuk alat ini.</div>
           )}
@@ -307,19 +445,32 @@ function ToolDetailContent({
           <div className="tool-detail-panel-heading">
             <div>
               <h3>Umur & bukti</h3>
-              <p>Informasi masa pakai, sisa umur, inspeksi terakhir, dan bukti foto setiap unit.</p>
+              <p>Pilih unit untuk melihat masa pakai dan bukti secara terstruktur.</p>
             </div>
           </div>
           {assets.length ? (
-            <div className="tool-matrix-units tool-detail-age-grid">
-              {assets.map((asset) => (
+            <div className="tool-age-detail-layout">
+              <div className="tool-detail-unit-picker">
+                <label htmlFor="tool-detail-unit-selector">Pilih unit</label>
+                <Select
+                  id="tool-detail-unit-selector"
+                  value={selectedAsset?.id ?? ''}
+                  onChange={(event) => setSelectedAssetId(event.target.value)}
+                >
+                  {assets.map((asset) => (
+                    <option key={asset.id} value={asset.id}>
+                      {`Unit ${asset.asset_sequence} · ${statusForAsset(asset).label}`}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              {selectedAsset && (
                 <UnitDetailCard
-                  key={asset.id}
-                  asset={asset}
+                  asset={selectedAsset}
                   highlightedIssueId={highlightedIssueId}
                   canViewToolIssues={canViewToolIssues}
                 />
-              ))}
+              )}
             </div>
           ) : (
             <div className="tool-detail-empty">Belum ada unit fisik untuk alat ini.</div>
@@ -335,7 +486,7 @@ function ToolDetailContent({
               <p>Riwayat kerusakan, verifikasi, serah terima, dan bukti terkait.</p>
             </div>
           </div>
-          <ToolHistoryList entries={history} />
+          <ToolHistoryList entries={history} assets={assets} />
         </section>
       )}
     </div>
@@ -780,7 +931,7 @@ export default function UlpToolInspectionMatrix({
           ? editor.mode === 'inspect'
             ? `Isi Inspeksi · ${editorItem?.name || editor?.asset.equipment_name || 'Alat'}`
             : `Serah Terima Pengganti · ${editorItem?.name || editor?.asset.equipment_name || 'Alat'}`
-          : `Rincian Peralatan · ${detailItem?.name || 'Alat'}`}
+          : `Rincian Peralatan · ${detailItem?.name || 'Alat'}${vehicleLabel ? ` · ${vehicleLabel}` : ''}`}
         footer={editor ? (
           <div className="tool-modal-actions">
             <Button variant="ghost" disabled={submitting} onClick={requestEditorClose}>Batal</Button>
@@ -897,7 +1048,6 @@ export default function UlpToolInspectionMatrix({
             future={future}
             submitting={submitting}
             highlightedIssueId={highlightedIssueId}
-            vehicleLabel={vehicleLabel}
             onInspect={openInspect}
             onResolve={openResolve}
           />

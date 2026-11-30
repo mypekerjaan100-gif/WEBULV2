@@ -51,6 +51,12 @@ try {
          id: `unit-${n}`, equipment_id: 'puller', asset_sequence: n,
          open_issue: { id: `issue-${n}` },
        })),
+       history: [{
+         issue_id: 'history-1', asset_id: 'unit-1', equipment_name: 'Straining Device/Ratchet Puller 2 ton + comealong',
+         opened_at: '2026-11-20T03:00:00Z', resolved_at: '2026-11-22T03:00:00Z',
+         age_at_failure_months: 4, standard_life_months: 24,
+         inspection_photo_paths: [], handover_photo_paths: [],
+       }],
        canResolveIssue: true,
        canViewToolIssues: true,
        canViewIssueCounts: true,
@@ -80,8 +86,14 @@ try {
    await page.getByRole('dialog').waitFor()
    assert.equal(await page.locator('.tool-detail-unit-card').count(), 2)
    assert.equal(await page.getByRole('button', { name: 'Serah Terima', exact: true }).first().isDisabled(), true)
+   await page.getByRole('button', { name: /Belum diperiksa/ }).click()
+   assert.equal(await page.locator('.tool-detail-unit-card').count(), 2)
    await page.getByRole('tab', { name: /Umur & Bukti/ }).click()
-   assert.equal(await page.locator('.tool-unit-card').count(), 2)
+   assert.equal(await page.locator('#tool-detail-unit-selector option').count(), 2)
+   assert.equal(await page.locator('.tool-unit-card').count(), 1)
+   await page.getByRole('tab', { name: /Riwayat Penggantian/ }).click()
+   assert.equal(await page.locator('.tool-history-timeline').count(), 1)
+   assert.equal(await page.locator('.tool-history-event').count(), 2)
    assert.deepEqual(errors, [])
    console.log('Tool matrix: compact rows and modal details work at five viewport widths.')
 } finally {
