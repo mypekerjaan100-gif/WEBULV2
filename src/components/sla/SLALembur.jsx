@@ -61,6 +61,18 @@ const WORK_TITLE_PLACEHOLDERS = {
   ROW: 'Contoh: Pembersihan ROW',
 }
 
+function OvertimeRecapDescription({ record }) {
+  const replacement = REPLACEMENT_TYPES[record.type]
+  if (!replacement) return <span className="rekap-keterangan">{record.description}</span>
+
+  return (
+    <div className="rekap-keterangan rekap-keterangan-replacement">
+      <div><strong>Pengganti:</strong> {record.participantName || 'Belum ditentukan'}</div>
+      <div><strong>Pegawai yang {replacement.word}:</strong> {record.replacedEmployeeName || 'Belum ditentukan'}</div>
+    </div>
+  )
+}
+
 function formatPontianakDate(value) {
   return new Intl.DateTimeFormat('id-ID', {
     day: 'numeric',
@@ -2987,7 +2999,7 @@ export default function SLALembur({
                       <td>{record.participantName}</td>
                       <td className="lembur-table-time">{time.startTime}–{time.endTime}{time.endTime <= time.startTime ? ' (+1 hari)' : ''} · {formatDurationMinutes(record.durationHours*60)}</td>
                       <td className="lembur-table-money">Rp {formatRp(record.total)}</td>
-                      <td><span className="rekap-keterangan">{record.description}</span></td>
+                      <td><OvertimeRecapDescription record={record} /></td>
                       <td className="lembur-table-status"><StatusBadge status={statusBadgeKey(record)} tone={statusTone(record)}>{display}</StatusBadge>{status==='CORRECTION_REQUIRED' && record.revisionDeadlineAt && <div className="lembur-revision-meta"><small>Batas: {new Date(record.revisionDeadlineAt).toLocaleString('id-ID', { timeZone: 'Asia/Pontianak' })}</small>{record.rejectionCount===2 && <strong>REVISI TERAKHIR</strong>}</div>}</td>
                       <td className="lembur-table-actions-cell">
                         <div className="lembur-table-actions">

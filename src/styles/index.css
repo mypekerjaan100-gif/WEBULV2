@@ -7093,12 +7093,20 @@ button.lembur-profile-thumb > img { display: block; width: 100%; height: 100%; o
   font-size: 13px;
 }
 .rekap-keterangan {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  max-width: 280px;
+  display: block;
+  max-width: 360px;
   line-height: 1.4;
+}
+.rekap-keterangan-replacement {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.rekap-keterangan-replacement div + div {
+  margin-top: 3px;
+}
+.rekap-keterangan-replacement strong {
+  color: var(--color-text-muted);
+  font-size: 11px;
 }
 .status-badge {
   display: inline-block;
