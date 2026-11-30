@@ -324,15 +324,6 @@ function ToolDetailContent({
   })
   const attentionCount = attentionAssets.length
   const [unitFilter, setUnitFilter] = useState('all')
-  const [selectedAssetId, setSelectedAssetId] = useState(() => assets[0]?.id ?? null)
-
-  useEffect(() => {
-    setSelectedAssetId((current) => (
-      assets.some((asset) => String(asset.id) === String(current))
-        ? current
-        : assets[0]?.id ?? null
-    ))
-  }, [assets])
 
   const uncheckedAssets = assets.filter((asset) => !asset.latest_inspection && !asset.handover?.resolved_at)
   const filteredAssets = unitFilter === 'unchecked'
@@ -340,7 +331,6 @@ function ToolDetailContent({
     : unitFilter === 'attention'
       ? attentionAssets
       : assets
-  const selectedAsset = assets.find((asset) => String(asset.id) === String(selectedAssetId)) || assets[0] || null
   const tabs = [
     { id: 'units', label: 'Unit & Inspeksi', count: assets.length },
     { id: 'age', label: 'Umur & Bukti', count: assets.length },
@@ -445,32 +435,19 @@ function ToolDetailContent({
           <div className="tool-detail-panel-heading">
             <div>
               <h3>Umur & bukti</h3>
-              <p>Pilih unit untuk melihat masa pakai dan bukti secara terstruktur.</p>
+              <p>Semua unit ditampilkan sekaligus. Gulir isi modal untuk melihat unit lainnya.</p>
             </div>
           </div>
           {assets.length ? (
-            <div className="tool-age-detail-layout">
-              <div className="tool-detail-unit-picker">
-                <label htmlFor="tool-detail-unit-selector">Pilih unit</label>
-                <Select
-                  id="tool-detail-unit-selector"
-                  value={selectedAsset?.id ?? ''}
-                  onChange={(event) => setSelectedAssetId(event.target.value)}
-                >
-                  {assets.map((asset) => (
-                    <option key={asset.id} value={asset.id}>
-                      {`Unit ${asset.asset_sequence} · ${statusForAsset(asset).label}`}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-              {selectedAsset && (
+            <div className="tool-matrix-units tool-detail-age-grid">
+              {assets.map((asset) => (
                 <UnitDetailCard
-                  asset={selectedAsset}
+                  key={asset.id}
+                  asset={asset}
                   highlightedIssueId={highlightedIssueId}
                   canViewToolIssues={canViewToolIssues}
                 />
-              )}
+              ))}
             </div>
           ) : (
             <div className="tool-detail-empty">Belum ada unit fisik untuk alat ini.</div>

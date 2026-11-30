@@ -14978,48 +14978,6 @@ button.lembur-profile-thumb > img { display: block; width: 100%; height: 100%; o
   border-top: 1px solid var(--border-subtle);
 }
 
-.tool-age-detail-layout {
-  display: grid;
-  gap: 10px;
-  min-width: 0;
-}
-
-.tool-detail-unit-picker {
-  display: grid;
-  grid-template-columns: max-content minmax(180px, 320px);
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
-  background: var(--surface-subtle);
-}
-
-.tool-detail-unit-picker label {
-  color: var(--color-text-muted);
-  font-size: 10px;
-  font-weight: 650;
-}
-
-.tool-detail-unit-picker select {
-  width: 100%;
-  min-width: 0;
-  height: 34px;
-  padding: 0 9px;
-  border: 1px solid var(--color-border);
-  border-radius: 6px;
-  background: var(--color-surface);
-  color: var(--color-text);
-  font: inherit;
-  font-size: 11px;
-}
-
-.tool-detail-unit-picker select:focus {
-  outline: none;
-  border-color: var(--color-primary);
-  box-shadow: 0 0 0 2px var(--focus-ring);
-}
-
 .tool-unit-card {
   gap: 13px;
   padding: 14px;
@@ -15282,7 +15240,7 @@ button.lembur-profile-thumb > img { display: block; width: 100%; height: 100%; o
 }
 
 .tool-detail-age-grid {
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .tool-detail-empty {
@@ -15492,9 +15450,8 @@ button.lembur-profile-thumb > img { display: block; width: 100%; height: 100%; o
     border-left: 0;
   }
 
-  .tool-detail-unit-picker {
+  .tool-detail-age-grid {
     grid-template-columns: minmax(0, 1fr);
-    gap: 6px;
   }
 
   .tool-age-facts,

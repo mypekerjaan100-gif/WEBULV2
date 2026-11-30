@@ -110,7 +110,7 @@ assert(matrix.includes('open={Boolean(editor || (detailModal && detailItem))}'),
 assert(matrix.includes('tool-detail-tabs') && matrix.includes('Unit & Inspeksi'), 'Rincian unit harus memakai tab modal')
 assert(matrix.includes('tool-matrix-inspection-summary') && matrix.includes('Lihat rincian'), 'Tabel utama harus menampilkan ringkasan unit')
 assert(matrix.includes('tool-unit-filter-bar') && matrix.includes('Belum diperiksa'), 'Filter unit inspeksi harus tersedia')
-assert(matrix.includes('Pilih unit') && matrix.includes('tool-age-facts'), 'Rincian umur harus memakai pemilih unit dan fakta terstruktur')
+assert(matrix.includes('tool-detail-age-grid') && matrix.includes('tool-age-facts'), 'Rincian umur harus menampilkan semua unit dengan fakta terstruktur')
 assert(matrix.includes('tool-history-timeline') && matrix.includes('Kerusakan dicatat'), 'Riwayat penggantian harus berbentuk timeline')
 assert(matrix.includes('Bukti inspeksi/kerusakan') && matrix.includes('Bukti serah terima'), 'Bukti harus dikelompokkan dengan label')
 assert(matrix.includes('Simpan Inspeksi') && matrix.includes('Simpan Serah Terima'), 'Simpan form harus melalui modal')
