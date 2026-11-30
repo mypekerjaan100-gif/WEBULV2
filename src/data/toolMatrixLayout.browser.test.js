@@ -47,42 +47,43 @@ try {
         name: 'Straining Device/Ratchet Puller 2 ton + comealong',
         unit: 'Unit', required_qty: 2, good_qty: 0, bad_qty: 2,
       }],
-      assets: [1, 2].map((n) => ({
-        id: `unit-${n}`, equipment_id: 'puller', asset_sequence: n,
-        open_issue: { id: `issue-${n}` },
-      })),
-      canResolveIssue: true,
-    }))
-  })
-  await page.locator('.tool-unit-summary').first().waitFor()
-  for (const width of [1536, 1280, 1024, 768, 390]) {
-    await page.setViewportSize({ width, height: 900 })
-    const failures = await page.evaluate(() => {
-      const failures = []
-      for (const unit of document.querySelectorAll('.tool-unit-summary')) {
-        const cell = unit.closest('td').getBoundingClientRect()
-        const id = unit.querySelector('.tool-unit-id').getBoundingClientRect()
-        const state = unit.querySelector('.tool-unit-state').getBoundingClientRect()
-        const actions = unit.querySelector('.tool-unit-summary-actions').getBoundingClientRect()
-        if (id.right > state.left + 1) failures.push('Unit overlaps status')
-        if (actions.top < Math.max(id.bottom, state.bottom)) failures.push('Actions overlap status')
-        for (const child of unit.querySelectorAll('.tool-unit-id, .tool-unit-state, .tool-action-btn, .tool-unit-hint')) {
-          const rect = child.getBoundingClientRect()
-          if (rect.right > cell.right + 1 || rect.left < cell.left - 1) failures.push('Content escapes inspection column')
-          if (child.scrollWidth > child.clientWidth + 1) failures.push('Text overflows its box')
+       assets: [1, 2].map((n) => ({
+         id: `unit-${n}`, equipment_id: 'puller', asset_sequence: n,
+         open_issue: { id: `issue-${n}` },
+       })),
+       canResolveIssue: true,
+       canViewToolIssues: true,
+       canViewIssueCounts: true,
+     }))
+   })
+   await page.locator('.tool-matrix-inspection-summary').first().waitFor()
+   for (const width of [1536, 1280, 1024, 768, 390]) {
+     await page.setViewportSize({ width, height: 900 })
+     const failures = await page.evaluate(() => {
+       const failures = []
+       for (const summary of document.querySelectorAll('.tool-matrix-inspection-summary')) {
+         const cell = summary.closest('td').getBoundingClientRect()
+         for (const child of summary.querySelectorAll('.tool-inspection-summary-stats, .tool-action-btn')) {
+           const rect = child.getBoundingClientRect()
+           if (rect.right > cell.right + 1 || rect.left < cell.left - 1) failures.push('Content escapes inspection column')
+           if (child.scrollWidth > child.clientWidth + 1) failures.push('Text overflows its box')
         }
       }
       const wrap = document.querySelector('.tool-matrix-wrap').getBoundingClientRect()
       if (wrap.right > innerWidth + 1) failures.push('Table container escapes viewport')
-      return failures
-    })
-    assert.deepEqual(failures, [], `Layout at ${width}px`)
-  }
-  assert.equal(await page.getByRole('button', { name: 'Serah Terima', exact: true }).first().isDisabled(), true)
-  await page.getByRole('button', { name: 'Rincian umur & bukti' }).click()
-  assert.equal(await page.locator('.tool-unit-card').count(), 2)
-  assert.deepEqual(errors, [])
-  console.log('Tool matrix: no overlap at five viewport widths; handover and details preserved.')
+       return failures
+     })
+     assert.deepEqual(failures, [], `Layout at ${width}px`)
+   }
+   assert.equal(await page.locator('.tool-detail-unit-card').count(), 0)
+   await page.getByRole('button', { name: 'Lihat unit', exact: true }).click()
+   await page.getByRole('dialog').waitFor()
+   assert.equal(await page.locator('.tool-detail-unit-card').count(), 2)
+   assert.equal(await page.getByRole('button', { name: 'Serah Terima', exact: true }).first().isDisabled(), true)
+   await page.getByRole('tab', { name: /Umur & Bukti/ }).click()
+   assert.equal(await page.locator('.tool-unit-card').count(), 2)
+   assert.deepEqual(errors, [])
+   console.log('Tool matrix: compact rows and modal details work at five viewport widths.')
 } finally {
   await browser?.close()
   await server.close()

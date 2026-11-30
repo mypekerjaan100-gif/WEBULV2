@@ -99,6 +99,249 @@ function UnitDetailCard({ asset, highlightedIssueId, canViewToolIssues = false }
   )
 }
 
+function UnitInspectionCard({
+  asset,
+  canInspect = false,
+  canResolveIssue = false,
+  canViewToolIssues = false,
+  future = false,
+  submitting = false,
+  onInspect,
+  onResolve,
+  highlightedIssueId = null,
+}) {
+  const underlyingIssue = asset.open_issue
+  const issue = canViewToolIssues ? underlyingIssue : null
+  const status = assetStatus(issue ? asset : { ...asset, open_issue: null })
+  const checkedAt = asset.latest_inspection?.inspected_at || asset.handover?.resolved_at
+  const highlighted = issue && String(issue.id) === String(highlightedIssueId)
+
+  return (
+    <article className={`tool-detail-unit-card ${issue ? 'is-issue' : ''} ${highlighted ? 'is-highlighted' : ''}`}>
+      <div className="tool-detail-unit-head">
+        <div className="tool-detail-unit-title">
+          <span className="tool-unit-id">Unit {asset.asset_sequence}</span>
+          <strong>{asset.equipment_name}</strong>
+        </div>
+        <span className={`tool-badge tool-badge-${status.tone}`}>{status.label}</span>
+      </div>
+      <div className="tool-detail-unit-meta">
+        <span>{checkedAt ? `Terakhir diperiksa ${formatDateTime(checkedAt)}` : 'Belum ada inspeksi'}</span>
+        {asset.latest_inspection?.inspected_by_name && <span>oleh {asset.latest_inspection.inspected_by_name}</span>}
+        {!asset.latest_inspection && asset.handover?.resolved_at && (
+          <span>Serah terima oleh {asset.handover.resolved_by_name || 'petugas'}</span>
+        )}
+      </div>
+      {issue?.note && <p className="tool-detail-unit-note">{issue.note}</p>}
+      {issue && (
+        <span className="tool-detail-unit-hint">
+          <Icon name="clock" size={12} />
+          {issue.handover_verified_at
+            ? `Diverifikasi ${formatDateTime(issue.handover_verified_at)} · menunggu serah terima`
+            : 'Menunggu verifikasi Koordinator ULP'}
+        </span>
+      )}
+      <div className="tool-detail-unit-actions">
+        {issue && canResolveIssue && !future && (
+          <button
+            type="button"
+            className="tool-action-btn is-warning"
+            disabled={submitting || !issue.handover_verified_at}
+            onClick={() => onResolve?.(asset)}
+          >
+            <Icon name="refresh-cw" size={12} /> Serah Terima
+          </button>
+        )}
+        {!underlyingIssue && canInspect && canViewToolIssues && !future && (
+          <button
+            type="button"
+            className="tool-action-btn"
+            disabled={submitting}
+            onClick={() => onInspect?.(asset)}
+          >
+            <Icon name="shield" size={12} /> Inspeksi
+          </button>
+        )}
+        {!underlyingIssue && !canInspect && (
+          <span className="tool-detail-unit-hint">
+            <Icon name="shield" size={12} /> Hanya lihat
+          </span>
+        )}
+      </div>
+    </article>
+  )
+}
+
+function ToolHistoryList({ entries = [] }) {
+  if (!entries.length) {
+    return <p className="tool-muted">Belum ada riwayat penggantian untuk alat ini.</p>
+  }
+
+  return (
+    <ul className="tool-history-list tool-history-modal-list">
+      {entries.map((entry) => (
+        <li key={entry.issue_id}>
+          <div>
+            <strong>{entry.equipment_name}</strong>
+            <span>Rusak {formatDateTime(entry.opened_at)} · diganti {formatDateTime(entry.resolved_at)}</span>
+            {entry.handover_verified_at && (
+              <span>Diverifikasi {formatDateTime(entry.handover_verified_at)} · {entry.handover_verified_by_name}</span>
+            )}
+          </div>
+          <div>
+            <span className="tool-muted">
+              {agePhrase(entry.age_at_failure_months, 'Umur saat rusak')} · standar {entry.standard_life_months == null ? 'belum diisi' : ageLabel(entry.standard_life_months)}
+            </span>
+            {entry.damaged_before_life && <span className="tool-warning">Rusak sebelum masa pakai</span>}
+            {entry.resolution_note && <span className="tool-note">{entry.resolution_note}</span>}
+            {entry.inspection_photo_paths?.length > 0 && <span className="tool-muted">Bukti kerusakan</span>}
+            <EvidenceThumbs paths={entry.inspection_photo_paths || []} />
+            <span className="tool-muted">Bukti serah terima</span>
+            <EvidenceThumbs paths={entry.handover_photo_paths || []} />
+          </div>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function ToolDetailContent({
+  item,
+  assets = [],
+  history = [],
+  activeTab = 'units',
+  onTabChange,
+  canInspect = false,
+  canResolveIssue = false,
+  canViewToolIssues = false,
+  canViewIssueCounts = false,
+  future = false,
+  submitting = false,
+  highlightedIssueId = null,
+  vehicleLabel = '',
+  onInspect,
+  onResolve,
+}) {
+  const checkedCount = assets.filter((asset) => asset.latest_inspection || asset.handover?.resolved_at).length
+  const issueCount = assets.filter((asset) => asset.open_issue).length
+  const goodCount = assets.filter((asset) => {
+    const issue = canViewToolIssues ? asset.open_issue : null
+    return assetStatus(issue ? asset : { ...asset, open_issue: null }).tone === 'success'
+  }).length
+  const attentionCount = assets.length - goodCount
+  const tabs = [
+    { id: 'units', label: 'Unit & Inspeksi', count: assets.length },
+    { id: 'age', label: 'Umur & Bukti', count: assets.length },
+    ...(canViewToolIssues ? [{ id: 'history', label: 'Riwayat Penggantian', count: history.length }] : []),
+  ]
+
+  return (
+    <div className="tool-detail-content">
+      <div className="tool-detail-summary">
+        <div>
+          <span className="tool-detail-eyebrow">Rincian peralatan</span>
+          <strong>{item.name}</strong>
+          <span>{vehicleLabel ? `${vehicleLabel} · ` : ''}{item.unit}{item.specification ? ` · ${item.specification}` : ''}</span>
+        </div>
+        <div className="tool-detail-summary-meta">
+          <span><strong>{assets.length}</strong> unit fisik</span>
+          <span><strong>{checkedCount}</strong> sudah diperiksa</span>
+          {canViewIssueCounts && <span className={issueCount > 0 ? 'is-warning' : ''}><strong>{issueCount}</strong> issue terbuka</span>}
+        </div>
+      </div>
+
+      <div className="tool-detail-tabs" role="tablist" aria-label={`Rincian ${item.name}`}>
+        {tabs.map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === tab.id}
+            className={`tool-detail-tab ${activeTab === tab.id ? 'is-active' : ''}`}
+            onClick={() => onTabChange?.(tab.id)}
+          >
+            {tab.label}
+            <span>{tab.count}</span>
+          </button>
+        ))}
+      </div>
+
+      {activeTab === 'units' && (
+        <section className="tool-detail-panel" role="tabpanel">
+          <div className="tool-detail-panel-heading">
+            <div>
+              <h3>Unit & inspeksi</h3>
+              <p>Periksa status setiap unit dan buka form inspeksi tanpa memanjangkan tabel utama.</p>
+            </div>
+            <div className="tool-detail-stat-grid">
+              <div><strong>{checkedCount}/{assets.length}</strong><span>Diperiksa</span></div>
+              <div><strong>{goodCount}</strong><span>Baik</span></div>
+              <div className={attentionCount > 0 ? 'is-warning' : ''}><strong>{attentionCount}</strong><span>Perlu perhatian</span></div>
+            </div>
+          </div>
+          {assets.length ? (
+            <div className="tool-detail-unit-list">
+              {assets.map((asset) => (
+                <UnitInspectionCard
+                  key={asset.id}
+                  asset={asset}
+                  canInspect={canInspect}
+                  canResolveIssue={canResolveIssue}
+                  canViewToolIssues={canViewToolIssues}
+                  future={future}
+                  submitting={submitting}
+                  highlightedIssueId={highlightedIssueId}
+                  onInspect={(target) => onInspect?.(item, target)}
+                  onResolve={(target) => onResolve?.(item, target)}
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="tool-detail-empty">Belum ada unit fisik untuk alat ini.</div>
+          )}
+        </section>
+      )}
+
+      {activeTab === 'age' && (
+        <section className="tool-detail-panel" role="tabpanel">
+          <div className="tool-detail-panel-heading">
+            <div>
+              <h3>Umur & bukti</h3>
+              <p>Informasi masa pakai, sisa umur, inspeksi terakhir, dan bukti foto setiap unit.</p>
+            </div>
+          </div>
+          {assets.length ? (
+            <div className="tool-matrix-units tool-detail-age-grid">
+              {assets.map((asset) => (
+                <UnitDetailCard
+                  key={asset.id}
+                  asset={asset}
+                  highlightedIssueId={highlightedIssueId}
+                  canViewToolIssues={canViewToolIssues}
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="tool-detail-empty">Belum ada unit fisik untuk alat ini.</div>
+          )}
+        </section>
+      )}
+
+      {activeTab === 'history' && canViewToolIssues && (
+        <section className="tool-detail-panel" role="tabpanel">
+          <div className="tool-detail-panel-heading">
+            <div>
+              <h3>Riwayat penggantian</h3>
+              <p>Riwayat kerusakan, verifikasi, serah terima, dan bukti terkait.</p>
+            </div>
+          </div>
+          <ToolHistoryList entries={history} />
+        </section>
+      )}
+    </div>
+  )
+}
+
 export default function UlpToolInspectionMatrix({
   items = [],
   assets = [],
@@ -127,11 +370,9 @@ export default function UlpToolInspectionMatrix({
   const [resolveForm, setResolveForm] = useState({ resolvedAt: pontianakInputValue(), note: 'Serah terima alat pengganti kepada ULP.', files: [] })
   const [formError, setFormError] = useState('')
   const [submitting, setSubmitting] = useState(false)
-  const [expandedHistoryKey, setExpandedHistoryKey] = useState(null)
-  const [expandedUnitsKey, setExpandedUnitsKey] = useState(null)
+  const [detailModal, setDetailModal] = useState(null)
   const [query, setQuery] = useState('')
   const [onlyAttention, setOnlyAttention] = useState(false)
-  const detailRefs = useRef(new Map())
   const editorInitRef = useRef(null)
   const columnCount = showInspections ? 8 : 7
 
@@ -158,16 +399,18 @@ export default function UlpToolInspectionMatrix({
   }, [assets, canViewIssueCounts, items, onlyAttention, query])
   const visibleItemCount = groups.reduce((total, [, rows]) => total + rows.length, 0)
   const editorItem = editor ? items.find((item) => item.key === editor.itemKey) || null : null
+  const detailItem = detailModal ? items.find((item) => item.key === detailModal.itemKey) || null : null
+  const detailAssets = detailItem
+    ? assets.filter((asset) => asset.equipment_id === detailItem.equipment_id)
+    : []
+  const detailHistory = detailItem
+    ? history.filter((entry) => entry.equipment_name === detailItem.name)
+    : []
 
   useEffect(() => {
     onEditorStateChange?.({ dirty: Boolean(editor), busy: submitting })
     return () => onEditorStateChange?.({ dirty: false, busy: false })
   }, [editor, submitting, onEditorStateChange])
-
-  useEffect(() => {
-    if (!expandedUnitsKey) return
-    detailRefs.current.get(expandedUnitsKey)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-  }, [expandedUnitsKey])
 
   const formDirty = (() => {
     if (!editor) return false
@@ -193,6 +436,7 @@ export default function UlpToolInspectionMatrix({
     if (!confirmSwitch(asset.id)) return
     const init = { condition: 'GOOD', inspectedAt: pontianakInputValue(), note: '' }
     editorInitRef.current = init
+    setDetailModal(null)
     setEditor({ mode: 'inspect', itemKey: item.key, asset })
     setInspectForm({ ...init, files: [] })
     setFormError('')
@@ -206,8 +450,16 @@ export default function UlpToolInspectionMatrix({
       note: 'Serah terima alat pengganti kepada ULP.',
     }
     editorInitRef.current = init
+    setDetailModal(null)
     setEditor({ mode: 'resolve', itemKey: item.key, asset })
     setResolveForm({ ...init, files: [] })
+    setFormError('')
+  }
+
+  const openDetails = (item, tab = 'units') => {
+    if (submitting) return
+    setEditor(null)
+    setDetailModal({ itemKey: item.key, tab })
     setFormError('')
   }
 
@@ -216,10 +468,23 @@ export default function UlpToolInspectionMatrix({
     setFormError('')
   }
 
+  const closeDetails = () => {
+    if (submitting) return
+    setDetailModal(null)
+  }
+
   const requestEditorClose = () => {
     if (submitting) return
     if (formDirty && !window.confirm('Isian belum disimpan. Tutup formulir?')) return
     closeEditor()
+  }
+
+  const requestModalClose = () => {
+    if (editor) {
+      requestEditorClose()
+      return
+    }
+    closeDetails()
   }
 
 
@@ -379,7 +644,11 @@ export default function UlpToolInspectionMatrix({
                   ? null
                   : Math.max(0, Math.min(100, Number(result.percentage.toFixed(1))))
                 const percentageTone = percentage == null ? '' : percentage >= 100 ? '' : percentage >= 50 ? 'is-warning' : 'is-danger'
-                const unitsExpanded = expandedUnitsKey === item.key
+                const checkedCount = unitAssets.filter((asset) => asset.latest_inspection || asset.handover?.resolved_at).length
+                const goodCount = unitAssets.filter((asset) => {
+                  const issue = canViewToolIssues ? asset.open_issue : null
+                  return assetStatus(issue ? asset : { ...asset, open_issue: null }).tone === 'success'
+                }).length
                 return (
                   <Fragment key={item.key}>
                     <tr className={`tool-matrix-row ${result.status === 'non_compliant' ? 'is-non-compliant' : ''} ${rowIndex % 2 === 1 ? 'is-zebra' : ''}`}>
@@ -427,47 +696,26 @@ export default function UlpToolInspectionMatrix({
                         <td className="tool-matrix-inspection">
                           {(inspectionStatus === 'idle' || inspectionStatus === 'loading') && <span className="tool-muted">Memuat rincian unit…</span>}
                           {inspectionStatus === 'error' && <span className="tool-muted">Rincian unit tidak tersedia.</span>}
-                          {inspectionStatus === 'ready' && (
-                            <>
-                              {unitAssets.map((asset) => {
-                                const underlyingIssue = asset.open_issue
-                                const issue = canViewToolIssues ? underlyingIssue : null
-                                const status = assetStatus(issue ? asset : { ...asset, open_issue: null })
-                                return (
-                                  <div className="tool-unit-summary" key={asset.id}>
-                                    <span className="tool-unit-id">Unit {asset.asset_sequence}</span>
-                                    <span className={`tool-unit-state tool-unit-state--${status.tone}`}>{status.label}</span>
-                                    <span className="tool-unit-summary-actions">
-                                      {issue && canResolveIssue && !future && (
-                                        <button type="button" className="tool-action-btn is-warning" disabled={submitting || !issue.handover_verified_at} onClick={() => openResolve(item, asset)}>
-                                          <Icon name="refresh-cw" size={12} /> Serah Terima
-                                        </button>
-                                      )}
-                                      {!underlyingIssue && canInspect && canViewToolIssues && !future && (
-                                        <button type="button" className="tool-action-btn" disabled={submitting} onClick={() => openInspect(item, asset)}>
-                                          <Icon name="shield" size={12} /> Inspeksi
-                                        </button>
-                                      )}
-                                      {issue && <span className="tool-unit-hint"><Icon name="clock" size={11} /> {issue.handover_verified_at ? `Diverifikasi ${formatDateTime(issue.handover_verified_at)}` : 'Menunggu verifikasi Koordinator ULP'}</span>}
-                                      {!underlyingIssue && !canInspect && <span className="tool-unit-hint"><Icon name="shield" size={11} /> Hanya lihat</span>}
-                                    </span>
-                                  </div>
-                                )
-                              })}
-                              {!unitAssets.length && <span className="tool-muted">Belum ada unit fisik.</span>}
-                              {unitAssets.length > 0 && (
-                                <button
-                                  type="button"
-                                  className={`tool-expand-btn ${unitsExpanded ? 'is-open' : ''}`}
-                                  aria-expanded={unitsExpanded}
-                                  onClick={() => setExpandedUnitsKey((value) => value === item.key ? null : item.key)}
-                                >
-                                  <Icon name="chevron-right" size={11} />
-                                  {unitsExpanded ? 'Tutup rincian unit' : 'Rincian umur & bukti'}
+                          {inspectionStatus === 'ready' && unitAssets.length > 0 && (
+                            <div className="tool-matrix-inspection-summary">
+                              <div className="tool-inspection-summary-stats">
+                                <span><strong>{checkedCount}/{unitAssets.length}</strong> diperiksa</span>
+                                <span><strong>{goodCount}</strong> baik</span>
+                                {canViewIssueCounts && issueCount > 0 && (
+                                  <span className="is-warning"><strong>{issueCount}</strong> issue</span>
+                                )}
+                              </div>
+                              <div className="tool-matrix-inspection-actions">
+                                <button type="button" className="tool-action-btn" onClick={() => openDetails(item, 'units')}>
+                                  <Icon name="layers" size={12} /> Lihat unit
                                 </button>
-                              )}
-                            </>
+                                <button type="button" className="tool-action-btn" onClick={() => openDetails(item, 'age')}>
+                                  <Icon name="calendar" size={12} /> Rincian umur &amp; bukti
+                                </button>
+                              </div>
+                            </div>
                           )}
+                          {inspectionStatus === 'ready' && !unitAssets.length && <span className="tool-muted">Belum ada unit fisik.</span>}
                         </td>
                       )}
                       <td className="tool-matrix-status">
@@ -501,7 +749,7 @@ export default function UlpToolInspectionMatrix({
                             <button
                               type="button"
                               className="tool-link-button"
-                              onClick={() => setExpandedHistoryKey((value) => value === item.key ? null : item.key)}
+                              onClick={() => openDetails(item, 'history')}
                             >
                               <Icon name="refresh-cw" size={11} />
                               Riwayat penggantian ({itemHistory.length})
@@ -510,57 +758,6 @@ export default function UlpToolInspectionMatrix({
                         </div>
                       </td>
                     </tr>
-                    {showInspections && unitsExpanded && unitAssets.length > 0 && (
-                      <tr
-                        className="tool-matrix-detail-row"
-                        ref={(node) => {
-                          if (node) detailRefs.current.set(item.key, node)
-                          else detailRefs.current.delete(item.key)
-                        }}
-                      >
-                        <td colSpan={columnCount}>
-                          <div className="tool-matrix-detail">
-                            <div className="tool-matrix-detail-head">
-                              <strong>Rincian unit · {item.name}</strong>
-                              <button type="button" className="tool-matrix-detail-close" onClick={() => setExpandedUnitsKey(null)}>
-                                Tutup rincian
-                              </button>
-                            </div>
-                            <div className="tool-matrix-units">
-                              {unitAssets.map((asset) => (
-                                <UnitDetailCard key={asset.id} asset={asset} highlightedIssueId={highlightedIssueId} canViewToolIssues={canViewToolIssues} />
-                              ))}
-                            </div>
-                          </div>
-                        </td>
-                      </tr>
-                    )}
-                    {canViewToolIssues && expandedHistoryKey === item.key && itemHistory.length > 0 && (
-                      <tr className="tool-matrix-history-row">
-                        <td colSpan={columnCount}>
-                          <ul className="tool-history-list">
-                            {itemHistory.map((entry) => (
-                              <li key={entry.issue_id}>
-                                <div>
-                                  <strong>{entry.equipment_name}</strong>
-                                  <span>Rusak {formatDateTime(entry.opened_at)} · diganti {formatDateTime(entry.resolved_at)}</span>
-                                  {entry.handover_verified_at && <span>Diverifikasi {formatDateTime(entry.handover_verified_at)} · {entry.handover_verified_by_name}</span>}
-                                </div>
-                                <div>
-                                  <span className="tool-muted">{agePhrase(entry.age_at_failure_months, 'Umur saat rusak')} · standar {entry.standard_life_months == null ? 'belum diisi' : ageLabel(entry.standard_life_months)}</span>
-                                  {entry.damaged_before_life && <span className="tool-warning">Rusak sebelum masa pakai</span>}
-                                  {entry.resolution_note && <span className="tool-note">{entry.resolution_note}</span>}
-                                  {entry.inspection_photo_paths?.length > 0 && <span className="tool-muted">Bukti kerusakan</span>}
-                                  <EvidenceThumbs paths={entry.inspection_photo_paths || []} />
-                                  <span className="tool-muted">Bukti serah terima</span>
-                                  <EvidenceThumbs paths={entry.handover_photo_paths || []} />
-                                </div>
-                              </li>
-                            ))}
-                          </ul>
-                        </td>
-                      </tr>
-                    )}
                   </Fragment>
                 )
               })}
@@ -577,14 +774,17 @@ export default function UlpToolInspectionMatrix({
       </table>
       </div>
       <Modal
-        open={Boolean(editor)}
-        onClose={requestEditorClose}
-        size="large"
+        open={Boolean(editor || (detailModal && detailItem))}
+        onClose={requestModalClose}
+        size={editor ? 'large' : 'wide'}
+        className={editor ? 'tool-editor-modal' : 'tool-detail-modal'}
         dismissDisabled={submitting}
-        title={editor?.mode === 'inspect'
-          ? `Isi Inspeksi · ${editorItem?.name || editor?.asset.equipment_name || 'Alat'}`
-          : `Serah Terima Pengganti · ${editorItem?.name || editor?.asset.equipment_name || 'Alat'}`}
-        footer={(
+        title={editor
+          ? editor.mode === 'inspect'
+            ? `Isi Inspeksi · ${editorItem?.name || editor?.asset.equipment_name || 'Alat'}`
+            : `Serah Terima Pengganti · ${editorItem?.name || editor?.asset.equipment_name || 'Alat'}`
+          : `Rincian Peralatan · ${detailItem?.name || 'Alat'}`}
+        footer={editor ? (
           <div className="tool-modal-actions">
             <Button variant="ghost" disabled={submitting} onClick={requestEditorClose}>Batal</Button>
             <Button
@@ -595,9 +795,13 @@ export default function UlpToolInspectionMatrix({
               {submitting ? 'Menyimpan...' : editor?.mode === 'inspect' ? 'Simpan Inspeksi' : 'Simpan Serah Terima'}
             </Button>
           </div>
+        ) : (
+          <div className="tool-modal-actions">
+            <Button variant="secondary" onClick={closeDetails}>Tutup</Button>
+          </div>
         )}
       >
-        {editor && (
+        {editor ? (
           editor.mode === 'inspect' ? (
             <form className="tool-form" onSubmit={submitInspection}>
               {formError && <Alert tone="danger">{formError}</Alert>}
@@ -682,7 +886,25 @@ export default function UlpToolInspectionMatrix({
               </Alert>
             </form>
           )
-        )}
+        ) : detailItem ? (
+          <ToolDetailContent
+            item={detailItem}
+            assets={detailAssets}
+            history={detailHistory}
+            activeTab={detailModal?.tab || 'units'}
+            onTabChange={(tab) => setDetailModal((current) => current ? { ...current, tab } : current)}
+            canInspect={canInspect}
+            canResolveIssue={canResolveIssue}
+            canViewToolIssues={canViewToolIssues}
+            canViewIssueCounts={canViewIssueCounts}
+            future={future}
+            submitting={submitting}
+            highlightedIssueId={highlightedIssueId}
+            vehicleLabel={vehicleLabel}
+            onInspect={openInspect}
+            onResolve={openResolve}
+          />
+        ) : null}
       </Modal>
     </div>
   )
