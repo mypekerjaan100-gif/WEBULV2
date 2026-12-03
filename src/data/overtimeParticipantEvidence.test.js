@@ -178,7 +178,7 @@ assert(notif.includes('satu notifikasi per peserta') || notif.includes('per pese
 const pageUrl = new URL('../pages/sla/SLAPelayananTeknikPage.jsx', import.meta.url)
 const page = readFileSync(fileURLToPath(pageUrl), 'utf8')
 assert(page.includes('refreshLembur({ background: true })'), 'Polling lembur latar hilang')
-assert(page.includes('30000'), 'Interval sinkron lembur hilang')
+assert(page.includes('120000'), 'Interval sinkron lembur harus hemat request (2 menit)')
 
 const cssUrl = new URL('../styles/index.css', import.meta.url)
 const css = readFileSync(fileURLToPath(cssUrl), 'utf8')

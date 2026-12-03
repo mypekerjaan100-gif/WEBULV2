@@ -1,5 +1,8 @@
 import { supabase } from '../lib/supabaseClient.js'
 import { prepareVehicleEvidence } from './toolEvidence.js'
+import { cachedSignedUrl } from './signedUrlCache.js'
+
+const BBM_PHOTO_URL_SECONDS = 3600
 
 async function rpc(name, args) {
   const { data, error } = await supabase.rpc(name, args).abortSignal(AbortSignal.timeout(30000))
@@ -16,12 +19,18 @@ export async function uploadBbmPhoto(vehicleId, date, kind, file) {
   const compressed = await prepareVehicleEvidence(file)
   const extension = compressed.type === 'image/png' ? 'png' : compressed.type === 'image/webp' ? 'webp' : 'jpg'
   const path = `${vehicleId}/${date}/${kind}/${crypto.randomUUID()}.${extension}`
-  const { error } = await supabase.storage.from('bbm-evidence').upload(path, compressed, { contentType: compressed.type, upsert: false })
+  const { error } = await supabase.storage.from('bbm-evidence').upload(path, compressed, {
+    cacheControl: '31536000',
+    contentType: compressed.type,
+    upsert: false,
+  })
   if (error) throw new Error(error.message)
   return path
 }
 export async function getBbmPhoto(path) {
-  const { data, error } = await supabase.storage.from('bbm-evidence').createSignedUrl(path, 300)
-  if (error) throw new Error(error.message)
-  return data.signedUrl
+  return cachedSignedUrl(`bbm-evidence:${path}`, BBM_PHOTO_URL_SECONDS, async () => {
+    const { data, error } = await supabase.storage.from('bbm-evidence').createSignedUrl(path, BBM_PHOTO_URL_SECONDS)
+    if (error) throw new Error(error.message)
+    return data?.signedUrl ?? ''
+  })
 }

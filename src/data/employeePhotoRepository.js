@@ -1,8 +1,9 @@
 import { supabase } from '../lib/supabaseClient.js'
 import { processEmployeePhotoFile } from './employeePhotoProcessor.js'
+import { cachedSignedUrl } from './signedUrlCache.js'
 
 const BUCKET = 'employee-photos'
-const SIGNED_URL_SECONDS = 300
+const SIGNED_URL_SECONDS = 3600
 
 function mapPhoto(row) {
   return {
@@ -72,7 +73,7 @@ export async function uploadEmployeePhoto({
   const { error: uploadError } = await supabase.storage
     .from(BUCKET)
     .upload(prepared.storagePath, processed.file, {
-      cacheControl: '3600',
+      cacheControl: '31536000',
       contentType: processed.stored.mimeType,
       upsert: false,
     })
@@ -120,11 +121,14 @@ export async function deleteEmployeePhoto(photoId) {
 }
 
 export async function createEmployeePhotoSignedUrl(photoId) {
-  const storagePath = await rpc('get_employee_photo_preview_path', { p_photo_id: photoId })
-  const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(storagePath, SIGNED_URL_SECONDS)
-  if (error) throw new Error(error.message || 'Signed URL foto gagal dibuat.')
-  if (!data?.signedUrl) throw new Error('Signed URL foto tidak tersedia.')
-  return { signedUrl: data.signedUrl, expiresIn: SIGNED_URL_SECONDS }
+  const signedUrl = await cachedSignedUrl(`employee-photo:${photoId}`, SIGNED_URL_SECONDS, async () => {
+    const storagePath = await rpc('get_employee_photo_preview_path', { p_photo_id: photoId })
+    const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(storagePath, SIGNED_URL_SECONDS)
+    if (error) throw new Error(error.message || 'Signed URL foto gagal dibuat.')
+    if (!data?.signedUrl) throw new Error('Signed URL foto tidak tersedia.')
+    return data.signedUrl
+  })
+  return { signedUrl, expiresIn: SIGNED_URL_SECONDS }
 }
 
 export async function createEmployeePhotoSignedUrls(photoIds) {

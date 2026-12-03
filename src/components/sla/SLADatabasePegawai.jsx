@@ -165,15 +165,8 @@ export default function SLADatabasePegawai({
   const [importResult, setImportResult] = useState(null)
   const [photoByEmployee, setPhotoByEmployee] = useState({})
   const [photoUrls, setPhotoUrls] = useState({})
-  // Signed URL kedaluwarsa 300 detik; refresh berkala agar foto tidak hilang
-  // di halaman idle setelah approval/foto baru muncul.
-  const [photoUrlToken, setPhotoUrlToken] = useState(0)
   // Viewer foto profil pada detail: { name, photoId, url, loading, error }.
   const [photoViewer, setPhotoViewer] = useState(null)
-  useEffect(() => {
-    const timer = setInterval(() => setPhotoUrlToken((t) => t + 1), 240000)
-    return () => clearInterval(timer)
-  }, [])
   useEffect(() => {
     if (!photoViewer) return undefined
     const onKey = (event) => {
@@ -541,8 +534,7 @@ export default function SLADatabasePegawai({
       })
       .catch(() => {})
     return () => { cancelled = true }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visiblePhotoKey, photoUrlToken])
+  }, [visiblePhotoKey])
 
   const exportMasterPegawai = () => {
     const columns = [
@@ -2292,12 +2284,16 @@ export default function SLADatabasePegawai({
                         src={rowPhotoUrl}
                         alt={`Foto ${data.name}`}
                         className="sp-pegawai-photo sp-pegawai-photo-thumb"
+                        loading="lazy"
+                        decoding="async"
                       />
                     ) : pendingAddPhotoUrl ? (
                       <img
                         src={pendingAddPhotoUrl}
                         alt={`Foto ${data.name}`}
                         className="sp-pegawai-photo sp-pegawai-photo-thumb"
+                        loading="lazy"
+                        decoding="async"
                       />
                     ) : (
                       <span

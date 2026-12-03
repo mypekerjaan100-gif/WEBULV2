@@ -1,5 +1,6 @@
 import { supabase } from '../lib/supabaseClient.js'
 import { processEvidenceFile } from './evidenceFileProcessor.js'
+import { cachedSignedUrl } from './signedUrlCache.js'
 
 const BUCKET = 'overtime-evidence'
 const SIGNED_URL_SECONDS = 300
@@ -101,7 +102,7 @@ export async function uploadOvertimeEvidence({
   const { error: uploadError } = await supabase.storage
     .from(BUCKET)
     .upload(prepared.storagePath, processed.file, {
-      cacheControl: '3600',
+      cacheControl: '31536000',
       contentType: processed.stored.mimeType,
       upsert: false,
     })
@@ -197,13 +198,16 @@ async function listOvertimeEvidenceById(evidenceId) {
 }
 
 export async function createOvertimeEvidenceSignedUrl(evidenceId) {
-  const storagePath = await rpc('get_overtime_evidence_preview_path', {
-    p_evidence_id: evidenceId,
+  const signedUrl = await cachedSignedUrl(`overtime-evidence:${evidenceId}`, SIGNED_URL_SECONDS, async () => {
+    const storagePath = await rpc('get_overtime_evidence_preview_path', {
+      p_evidence_id: evidenceId,
+    })
+    const { data, error } = await supabase.storage
+      .from(BUCKET)
+      .createSignedUrl(storagePath, SIGNED_URL_SECONDS)
+    if (error) throw new Error(error.message || 'Signed URL evidence gagal dibuat.')
+    if (!data?.signedUrl) throw new Error('Signed URL evidence tidak tersedia.')
+    return data.signedUrl
   })
-  const { data, error } = await supabase.storage
-    .from(BUCKET)
-    .createSignedUrl(storagePath, SIGNED_URL_SECONDS)
-  if (error) throw new Error(error.message || 'Signed URL evidence gagal dibuat.')
-  if (!data?.signedUrl) throw new Error('Signed URL evidence tidak tersedia.')
-  return { signedUrl: data.signedUrl, expiresIn: SIGNED_URL_SECONDS }
+  return { signedUrl, expiresIn: SIGNED_URL_SECONDS }
 }

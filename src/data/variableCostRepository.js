@@ -1,4 +1,5 @@
 import { supabase } from '../lib/supabaseClient.js'
+import { cachedSignedUrl } from './signedUrlCache.js'
 import { variableCostLabelsByCode } from './slaPelayananTeknik.js'
 
 const STATUS_LABEL = {
@@ -374,7 +375,11 @@ export async function uploadVariableEvidence({ entryId, file }) {
     throw new Error(rlsPhaseMessage('EVIDENCE_PATH_RLS', e))
   }
   try {
-    const { error: uploadError } = await supabase.storage.from('variable-cost-evidence').upload(storagePath, file, { contentType: file.type, upsert: false })
+    const { error: uploadError } = await supabase.storage.from('variable-cost-evidence').upload(storagePath, file, {
+      cacheControl: '31536000',
+      contentType: file.type,
+      upsert: false,
+    })
     if (uploadError) throw new Error(uploadError.message)
   } catch (e) {
     throw new Error(rlsPhaseMessage('EVIDENCE_STORAGE_RLS', e))
@@ -397,9 +402,11 @@ export async function uploadVariableEvidence({ entryId, file }) {
 }
 
 export async function getEvidencePreviewUrl(storagePath) {
-  const { data, error } = await supabase.storage.from('variable-cost-evidence').createSignedUrl(storagePath, 3600)
-  if (error) throw new Error(error.message)
-  return data.signedUrl
+  return cachedSignedUrl(`variable-cost-evidence:${storagePath}`, 3600, async () => {
+    const { data, error } = await supabase.storage.from('variable-cost-evidence').createSignedUrl(storagePath, 3600)
+    if (error) throw new Error(error.message)
+    return data?.signedUrl ?? ''
+  })
 }
 
 export const SHORT_LABELS = variableCostLabelsByCode

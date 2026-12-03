@@ -2,6 +2,7 @@ import { useState, useEffect, createContext, useContext } from 'react'
 import { supabase } from './supabaseClient.js'
 import { callUserManagement } from './userManagement.js'
 import { requestPasswordResetByUsername, signInWithUsername } from './usernameAuth.js'
+import { clearSignedUrlCache } from '../data/signedUrlCache.js'
 
 const AuthContext = createContext(null)
 const AUTHORITY_TIMEOUT_MS = 15000
@@ -57,6 +58,7 @@ export default function AppAuth({ children }) {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, s) => {
       setSession(s)
+      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT') clearSignedUrlCache()
       if (event === 'PASSWORD_RECOVERY') {
         setView('recovery')
       } else if (event === 'SIGNED_IN') {

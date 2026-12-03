@@ -14,7 +14,7 @@ assert(page.includes('includeHourlyRates: true'), 'Semua role harus memuat histo
 assert(!page.includes('hasSensitiveRead: canReadEmployeeFinancials'), 'Gating finansial per role harus dihapus dari fetch')
 assert(page.includes("window.addEventListener('focus'"), 'Refresh saat jendela aktif hilang')
 assert(page.includes('setInterval'), 'Polling sinkron lintas sesi hilang')
-assert(page.includes('45000'), 'Interval sinkron harus 45 detik')
+assert(page.includes('300000'), 'Interval sinkron pegawai harus hemat request (5 menit)')
 assert(page.includes('refreshEmployees().catch'), 'Refresh lintas sesi harus toleran error')
 
 const repoUrl = new URL('./employeeRepository.js', import.meta.url)
@@ -26,8 +26,7 @@ const componentUrl = new URL('../components/sla/SLADatabasePegawai.jsx', import.
 const component = readFileSync(fileURLToPath(componentUrl), 'utf8')
 assert(component.includes('_financialsLoaded === false'), 'Submit harus diblokir bila finansial belum termuat')
 assert(component.includes('data valid tidak terhapus'), 'Pesan pengaman finansial hilang')
-assert(component.includes('photoUrlToken'), 'Refresh signed URL foto hilang')
-assert(component.includes('240000'), 'Refresh URL foto harus sebelum kedaluwarsa 300 detik')
+assert(!component.includes('photoUrlToken'), 'URL foto tidak boleh diregenerasi berkala saat halaman idle')
 assert(component.includes('Menunggu Approval'), 'Badge pengajuan pending hilang')
 assert(component.includes('Foto usulan'), 'Preview foto usulan hilang')
 assert(component.includes('req.contractId === resolvedContractUuid'), 'Filter Pending harus memakai UUID kontrak')

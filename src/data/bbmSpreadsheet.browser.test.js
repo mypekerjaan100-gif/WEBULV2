@@ -4,11 +4,13 @@ import * as XLSX from 'xlsx'
 import { chromium } from 'playwright-core'
 import { createServer } from 'vite'
 import { periodLabelFromMonth } from './versiSlaPelayananTeknik.js'
+import { bbmToday } from './bbmDomain.js'
 
 assert.equal(periodLabelFromMonth('2026-10'), 'Oktober 2026')
 assert.equal(periodLabelFromMonth('2026-10-01'), 'Oktober 2026')
 assert.equal(periodLabelFromMonth('2026-13'), null)
 assert.equal(periodLabelFromMonth(''), null)
+const currentMonthLabel = periodLabelFromMonth(bbmToday().slice(0, 7))
 
 const server = await createServer({ server: { host: '127.0.0.1', port: 0 }, logLevel: 'error', plugins: [{
   name: 'bbm-test', configureServer(vite) {
@@ -79,7 +81,7 @@ try {
   assert.equal(await page.getByLabel('Periode BBM').evaluate((el) => el.tagName), 'BUTTON')
   await page.getByLabel('Periode BBM').click()
   await page.locator('.bbm-mp-popup').waitFor()
-  assert.equal(await page.getByRole('button', { name: 'Desember 2026' }).isDisabled(), true)
+  assert.equal(await page.getByRole('button', { name: currentMonthLabel }).isDisabled(), false)
   await page.screenshot({ path: 'C:\\Users\\risky\\AppData\\Local\\Temp\\opencode\\bbm-month-picker.png' })
   await page.getByRole('button', { name: 'Oktober 2026' }).click()
   await page.getByRole('heading', { name: /BERITA ACARA/ }).waitFor()

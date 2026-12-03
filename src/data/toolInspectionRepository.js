@@ -1,4 +1,7 @@
 import { supabase } from '../lib/supabaseClient.js'
+import { cachedSignedUrl } from './signedUrlCache.js'
+
+const EVIDENCE_URL_SECONDS = 3600
 
 async function rpc(name, parameters) {
   const { data, error } = await supabase.rpc(name, parameters)
@@ -61,17 +64,19 @@ export async function uploadToolEvidence({ contractId, up3Id, ulpId, assetId, fi
   const path = `${contractId}/${up3Id}/${ulpId}/${assetId}/${crypto.randomUUID()}.${extension}`
   const { error } = await supabase.storage
     .from('ops-tool-evidence')
-    .upload(path, file, { contentType: file.type || 'image/jpeg', upsert: false })
+    .upload(path, file, { cacheControl: '31536000', contentType: file.type || 'image/jpeg', upsert: false })
   if (error) throw new Error(error.message || 'Foto bukti gagal diunggah.')
   return path
 }
 
 export async function getToolEvidenceUrl(path) {
-  const { data, error } = await supabase.storage
-    .from('ops-tool-evidence')
-    .createSignedUrl(path, 3600)
-  if (error) throw new Error(error.message || 'Foto bukti gagal dibuka.')
-  return data?.signedUrl ?? ''
+  return cachedSignedUrl(`ops-tool-evidence:${path}`, EVIDENCE_URL_SECONDS, async () => {
+    const { data, error } = await supabase.storage
+      .from('ops-tool-evidence')
+      .createSignedUrl(path, EVIDENCE_URL_SECONDS)
+    if (error) throw new Error(error.message || 'Foto bukti gagal dibuka.')
+    return data?.signedUrl ?? ''
+  })
 }
 
 // Inspeksi kendaraan: riwayat terpisah per kendaraan (slot penugasan),
@@ -101,15 +106,17 @@ export async function uploadVehicleInspectionPhoto({ contractId, up3Id, ulpId, v
   const path = `${contractId}/${up3Id}/${ulpId}/${vehicleId}/${slotKey}-${crypto.randomUUID()}.${extension}`
   const { error } = await supabase.storage
     .from('ops-vehicle-inspections')
-    .upload(path, file, { contentType: file.type || 'image/jpeg', upsert: false })
+    .upload(path, file, { cacheControl: '31536000', contentType: file.type || 'image/jpeg', upsert: false })
   if (error) throw new Error(error.message || 'Foto inspeksi kendaraan gagal diunggah.')
   return path
 }
 
 export async function getVehicleInspectionPhotoUrl(path) {
-  const { data, error } = await supabase.storage
-    .from('ops-vehicle-inspections')
-    .createSignedUrl(path, 3600)
-  if (error) throw new Error(error.message || 'Foto inspeksi kendaraan gagal dibuka.')
-  return data?.signedUrl ?? ''
+  return cachedSignedUrl(`ops-vehicle-inspections:${path}`, EVIDENCE_URL_SECONDS, async () => {
+    const { data, error } = await supabase.storage
+      .from('ops-vehicle-inspections')
+      .createSignedUrl(path, EVIDENCE_URL_SECONDS)
+    if (error) throw new Error(error.message || 'Foto inspeksi kendaraan gagal dibuka.')
+    return data?.signedUrl ?? ''
+  })
 }

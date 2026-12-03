@@ -465,20 +465,24 @@ export default function SLAPelayananTeknikPage({
     return posRows
   }, [])
 
-  // Sinkron lintas sesi/role: approval oleh Admin UP3 di sesi lain harus
-  // terlihat di sesi ULP tanpa reload manual. Refresh ringan tiap 45 detik
-  // dan setiap jendela kembali aktif.
+  const employeeSyncAtRef = useRef(0)
+  // Sinkron lintas sesi/role tetap berjalan, tetapi dibatasi agar tab yang
+  // dibiarkan terbuka tidak membanjiri Data API dan log Supabase.
   useEffect(() => {
     if (!authUserId) return undefined
+    employeeSyncAtRef.current = Date.now()
     const onFocus = () => {
+      if (Date.now() - employeeSyncAtRef.current < 60000) return
+      employeeSyncAtRef.current = Date.now()
       refreshEmployees().catch(() => {})
     }
     window.addEventListener('focus', onFocus)
     const timer = setInterval(() => {
       if (document.visibilityState === 'visible') {
+        employeeSyncAtRef.current = Date.now()
         refreshEmployees().catch(() => {})
       }
-    }, 45000)
+    }, 300000)
     return () => {
       window.removeEventListener('focus', onFocus)
       clearInterval(timer)
@@ -849,12 +853,15 @@ export default function SLAPelayananTeknikPage({
   }, [refreshLembur, onApprovalChange])
 
   const lemburSyncKeyRef = useRef(null)
+  const lemburSyncAtRef = useRef(0)
   useEffect(() => {
     if (moduleId !== 'lembur' || !authUserId) return undefined
+    lemburSyncAtRef.current = Date.now()
     refreshLembur()
     // Sinkron lintas role: cek versi ringan dulu, refresh penuh hanya bila
     // ada perubahan (approval/revisi/upload di sesi lain).
     const syncOnce = async () => {
+      lemburSyncAtRef.current = Date.now()
       try {
         const version = await getOvertimeSyncVersion({
           contractId: orgMap?.contractUuid,
@@ -872,6 +879,7 @@ export default function SLAPelayananTeknikPage({
       }
     }
     const onFocus = () => {
+      if (Date.now() - lemburSyncAtRef.current < 60000) return
       syncOnce().catch(() => {})
     }
     window.addEventListener('focus', onFocus)
@@ -879,7 +887,7 @@ export default function SLAPelayananTeknikPage({
       if (document.visibilityState === 'visible') {
         syncOnce().catch(() => {})
       }
-    }, 30000)
+    }, 120000)
     return () => {
       lemburRequestId.current += 1
       window.removeEventListener('focus', onFocus)
