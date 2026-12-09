@@ -12,6 +12,9 @@ const longDate = (date) => {
 const safeName = (value) => String(value || 'Kendaraan').replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-').replace(/\s+/g, '-').slice(0, 60)
 
 export function buildBbmWorkbook(XLSX, { month, periodLabel, ulpName, vehicle, calculated, details, reportDate }) {
+  const dailyGroupRow = 9
+  const dailyHeaderRow = 10
+  const dailyStartRow = 11
   const data = [
     ['BERITA ACARA VERIFIKASI PEMAKAIAN BAHAN BAKAR MINYAK (BBM)'],
     ['KENDARAAN OPERASIONAL PELAYANAN TEKNIK'],
@@ -22,7 +25,8 @@ export function buildBbmWorkbook(XLSX, { month, periodLabel, ulpName, vehicle, c
     ['Periode', periodLabel, '', 'ULP', ulpName, '', 'Jenis kendaraan', vehicle?.label || DASH],
     ['Nomor polisi', vehicle?.plate_display || DASH, '', 'Lokasi', vehicle?.location_name || DASH, '', 'Tanggal berita acara', longDate(reportDate)],
     [],
-    ['No', 'Hari', 'Tanggal', 'Stand Awal', 'Stand Akhir', 'Foto Odometer', 'Liter', 'Harga/Liter', 'Jenis BBM', 'Tempat', 'Struk', 'Jumlah Harga'],
+    ['DATA HARIAN', '', '', 'ODOMETER', '', 'BUKTI ODOMETER', 'PEMBELIAN BBM', '', '', '', 'BUKTI STRUK', 'TOTAL'],
+    ['No', 'Hari', 'Tanggal', 'Stand Awal', 'Stand Akhir', 'Status', 'Liter', 'Harga/Liter', 'Jenis BBM', 'Tempat', 'Status', 'Jumlah Harga'],
   ]
   const merges = [
     { s: { r: 0, c: 0 }, e: { r: 0, c: 11 } },
@@ -35,8 +39,12 @@ export function buildBbmWorkbook(XLSX, { month, periodLabel, ulpName, vehicle, c
     { s: { r: 7, c: 1 }, e: { r: 7, c: 2 } },
     { s: { r: 7, c: 4 }, e: { r: 7, c: 5 } },
     { s: { r: 7, c: 7 }, e: { r: 7, c: 11 } },
+    { s: { r: dailyGroupRow, c: 0 }, e: { r: dailyGroupRow, c: 2 } },
+    { s: { r: dailyGroupRow, c: 3 }, e: { r: dailyGroupRow, c: 4 } },
+    { s: { r: dailyGroupRow, c: 6 }, e: { r: dailyGroupRow, c: 9 } },
   ]
 
+  const dailyRanges = []
   for (const [dayIndex, day] of calculated.days.entries()) {
     const purchases = day.row?.purchases?.length ? day.row.purchases : [null]
     const firstRow = data.length
@@ -57,6 +65,7 @@ export function buildBbmWorkbook(XLSX, { month, periodLabel, ulpName, vehicle, c
         purchase ? purchaseTotal(purchase) : null,
       ])
     }
+    dailyRanges.push({ start: firstRow, end: firstRow + purchases.length - 1, dayIndex })
     if (purchases.length > 1) {
       for (let column = 0; column <= 5; column++) merges.push({
         s: { r: firstRow, c: column },
@@ -134,10 +143,10 @@ export function buildBbmWorkbook(XLSX, { month, periodLabel, ulpName, vehicle, c
   const ws = XLSX.utils.aoa_to_sheet(data)
   ws['!merges'] = merges
   ws['!cols'] = [5, 13, 19, 14, 14, 16, 12, 16, 22, 16, 14, 18].map((wch) => ({ wch }))
-  ws['!rows'] = data.map((_, index) => ({ hpt: index < 3 ? 22 : index === 4 ? 28 : index === 9 || index === samplingHeader ? 30 : 20 }))
+  ws['!rows'] = data.map((_, index) => ({ hpt: index < 3 ? 22 : index === 4 ? 28 : index === dailyGroupRow || index === dailyHeaderRow || index === samplingHeader ? 27 : 20 }))
   ws['!margins'] = { left: 0.3, right: 0.3, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 }
   ws['!pageSetup'] = { orientation: 'landscape', paperSize: 9, fitToWidth: 1, fitToHeight: 0 }
-  for (let row = 10; row < totalStart; row++) {
+  for (let row = dailyStartRow; row < totalStart; row++) {
     for (const [column, format] of [[3, '#,##0.0'], [4, '#,##0.0'], [6, '#,##0.000'], [7, '#,##0.00'], [11, '#,##0.00']]) {
       const cell = ws[XLSX.utils.encode_cell({ r: row, c: column })]
       if (cell?.t === 'n') cell.z = format
@@ -149,6 +158,143 @@ export function buildBbmWorkbook(XLSX, { month, periodLabel, ulpName, vehicle, c
     if (cell?.t === 'n') cell.z = format
   })
   if (ws[XLSX.utils.encode_cell({ r: totalStart, c: 11 })]) ws[XLSX.utils.encode_cell({ r: totalStart, c: 11 })].z = '#,##0.00'
+
+  const border = {
+    top: { style: 'thin', color: { rgb: 'AAB7C4' } },
+    bottom: { style: 'thin', color: { rgb: 'AAB7C4' } },
+    left: { style: 'thin', color: { rgb: 'AAB7C4' } },
+    right: { style: 'thin', color: { rgb: 'AAB7C4' } },
+  }
+  const ensureCell = (row, column) => {
+    const address = XLSX.utils.encode_cell({ r: row, c: column })
+    if (!ws[address]) ws[address] = { t: 's', v: '' }
+    return ws[address]
+  }
+  const styleRange = (startRow, endRow, startColumn, endColumn, style) => {
+    for (let row = startRow; row <= endRow; row++) {
+      for (let column = startColumn; column <= endColumn; column++) ensureCell(row, column).s = style
+    }
+  }
+  const titleStyles = [
+    { font: { name: 'Calibri', sz: 16, bold: true, color: { rgb: 'FFFFFF' } }, fill: { patternType: 'solid', fgColor: { rgb: '17365D' } }, alignment: { horizontal: 'center', vertical: 'center' } },
+    { font: { name: 'Calibri', sz: 13, bold: true, color: { rgb: 'FFFFFF' } }, fill: { patternType: 'solid', fgColor: { rgb: '1F4E78' } }, alignment: { horizontal: 'center', vertical: 'center' } },
+    { font: { name: 'Calibri', sz: 12, bold: true, color: { rgb: '17365D' } }, fill: { patternType: 'solid', fgColor: { rgb: 'D9EAF7' } }, alignment: { horizontal: 'center', vertical: 'center' } },
+  ]
+  titleStyles.forEach((style, row) => styleRange(row, row, 0, 11, style))
+  styleRange(4, 4, 0, 11, {
+    font: { name: 'Calibri', sz: 10, italic: true, color: { rgb: '42536A' } },
+    fill: { patternType: 'solid', fgColor: { rgb: 'F3F7FA' } },
+    alignment: { horizontal: 'left', vertical: 'center', wrapText: true },
+  })
+  for (const row of [6, 7]) {
+    for (const labelColumn of [0, 3, 6]) {
+      ensureCell(row, labelColumn).s = {
+        font: { name: 'Calibri', sz: 10, bold: true, color: { rgb: 'FFFFFF' } },
+        fill: { patternType: 'solid', fgColor: { rgb: '1F4E78' } },
+        alignment: { horizontal: 'left', vertical: 'center' },
+        border,
+      }
+      styleRange(row, row, labelColumn + 1, labelColumn === 6 ? 11 : labelColumn + 2, {
+        font: { name: 'Calibri', sz: 10, bold: true, color: { rgb: '17365D' } },
+        fill: { patternType: 'solid', fgColor: { rgb: 'EAF2F8' } },
+        alignment: { horizontal: 'left', vertical: 'center', wrapText: true },
+        border,
+      })
+    }
+  }
+  styleRange(dailyGroupRow, dailyGroupRow, 0, 11, {
+    font: { name: 'Calibri', sz: 10, bold: true, color: { rgb: 'FFFFFF' } },
+    fill: { patternType: 'solid', fgColor: { rgb: '0F766E' } },
+    alignment: { horizontal: 'center', vertical: 'center', wrapText: true },
+    border,
+  })
+  styleRange(dailyHeaderRow, dailyHeaderRow, 0, 11, {
+    font: { name: 'Calibri', sz: 10, bold: true, color: { rgb: 'FFFFFF' } },
+    fill: { patternType: 'solid', fgColor: { rgb: '1F4E78' } },
+    alignment: { horizontal: 'center', vertical: 'center', wrapText: true },
+    border,
+  })
+  for (const range of dailyRanges) {
+    const fill = range.dayIndex % 2 === 0 ? 'FFFFFF' : 'F3F7FA'
+    styleRange(range.start, range.end, 0, 11, {
+      font: { name: 'Calibri', sz: 9, color: { rgb: '1D2B3A' } },
+      fill: { patternType: 'solid', fgColor: { rgb: fill } },
+      alignment: { horizontal: 'center', vertical: 'center', wrapText: true },
+      border,
+    })
+    for (let row = range.start; row <= range.end; row++) {
+      for (const column of [3, 4, 6, 7, 11]) ensureCell(row, column).s = {
+        ...ensureCell(row, column).s,
+        alignment: { horizontal: 'right', vertical: 'center' },
+      }
+      for (const column of [8, 9]) ensureCell(row, column).s = {
+        ...ensureCell(row, column).s,
+        alignment: { horizontal: 'left', vertical: 'center', wrapText: true },
+      }
+      for (const column of [5, 10]) {
+        const cell = ensureCell(row, column)
+        if (cell.v === 'Belum ada') cell.s = {
+          ...cell.s,
+          font: { name: 'Calibri', sz: 9, bold: true, color: { rgb: '9C5700' } },
+          fill: { patternType: 'solid', fgColor: { rgb: 'FFF2CC' } },
+        }
+        if (cell.v === 'Ada') cell.s = {
+          ...cell.s,
+          font: { name: 'Calibri', sz: 9, bold: true, color: { rgb: '375623' } },
+          fill: { patternType: 'solid', fgColor: { rgb: 'E2F0D9' } },
+        }
+      }
+    }
+  }
+  styleRange(totalStart, totalStart + 2, 0, 11, {
+    font: { name: 'Calibri', sz: 10, bold: true, color: { rgb: '17365D' } },
+    fill: { patternType: 'solid', fgColor: { rgb: 'D9EAD3' } },
+    alignment: { horizontal: 'center', vertical: 'center', wrapText: true },
+    border,
+  })
+  ensureCell(totalStart, 11).s = {
+    font: { name: 'Calibri', sz: 11, bold: true, color: { rgb: 'FFFFFF' } },
+    fill: { patternType: 'solid', fgColor: { rgb: '0F766E' } },
+    alignment: { horizontal: 'right', vertical: 'center' },
+    border,
+  }
+  styleRange(samplingTitle, samplingTitle, 1, 11, {
+    font: { name: 'Calibri', sz: 11, bold: true, color: { rgb: 'FFFFFF' } },
+    fill: { patternType: 'solid', fgColor: { rgb: '0F766E' } },
+    alignment: { horizontal: 'left', vertical: 'center' },
+    border,
+  })
+  styleRange(samplingHeader, samplingHeader, 0, 11, {
+    font: { name: 'Calibri', sz: 10, bold: true, color: { rgb: 'FFFFFF' } },
+    fill: { patternType: 'solid', fgColor: { rgb: '1F4E78' } },
+    alignment: { horizontal: 'center', vertical: 'center', wrapText: true },
+    border,
+  })
+  styleRange(samplingHeader + 1, samplingHeader + 3, 0, 11, {
+    font: { name: 'Calibri', sz: 9, color: { rgb: '1D2B3A' } },
+    fill: { patternType: 'solid', fgColor: { rgb: 'F8FBFD' } },
+    alignment: { horizontal: 'left', vertical: 'center', wrapText: true },
+    border,
+  })
+  styleRange(noteRow, noteRow + 2, 0, 11, {
+    font: { name: 'Calibri', sz: 9, color: { rgb: '42536A' } },
+    fill: { patternType: 'solid', fgColor: { rgb: 'FFFBEA' } },
+    alignment: { horizontal: 'left', vertical: 'center', wrapText: true },
+    border,
+  })
+  ensureCell(noteRow, 0).s = {
+    font: { name: 'Calibri', sz: 9, bold: true, color: { rgb: '17365D' } },
+    fill: { patternType: 'solid', fgColor: { rgb: 'FFF2CC' } },
+    alignment: { horizontal: 'left', vertical: 'center' },
+    border,
+  }
+  for (const row of [data.length - 5, data.length - 4, data.length - 1]) {
+    styleRange(row, row, 0, 11, {
+      font: { name: 'Calibri', sz: 10, bold: row === data.length - 1, color: { rgb: '17365D' } },
+      fill: { patternType: 'solid', fgColor: { rgb: row === data.length - 5 ? 'EAF2F8' : 'FFFFFF' } },
+      alignment: { horizontal: 'center', vertical: 'center', wrapText: true },
+    })
+  }
 
   const wb = XLSX.utils.book_new()
   wb.Props = {

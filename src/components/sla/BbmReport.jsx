@@ -437,7 +437,8 @@ export default function BbmReport({ contractId, up3Id, units, ownUlpId, canWrite
     setExporting(true)
     dismissNotice()
     try {
-      const XLSX = await import('xlsx')
+      const spreadsheetModule = await import('xlsx-js-style')
+      const XLSX = spreadsheetModule.default || spreadsheetModule
       const { workbook, filename } = buildBbmWorkbook(XLSX, {
         month, periodLabel, ulpName, vehicle, calculated, details, reportDate,
       })
