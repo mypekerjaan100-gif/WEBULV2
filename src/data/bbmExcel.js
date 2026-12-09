@@ -10,6 +10,12 @@ const longDate = (date) => {
   return Number.isNaN(parsed.getTime()) ? DASH : new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }).format(parsed)
 }
 const safeName = (value) => String(value || 'Kendaraan').replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-').replace(/\s+/g, '-').slice(0, 60)
+const excelNumberFormat = (value, maximumDigits) => {
+  const numeric = Number(value)
+  if (!Number.isFinite(numeric) || Number.isInteger(numeric)) return '#,##0'
+  const decimals = numeric.toFixed(maximumDigits).replace(/0+$/, '').split('.')[1]?.length || 0
+  return decimals ? `#,##0.${'0'.repeat(decimals)}` : '#,##0'
+}
 
 export function buildBbmWorkbook(XLSX, { month, periodLabel, ulpName, vehicle, calculated, details, reportDate }) {
   const dailyGroupRow = 9
@@ -155,17 +161,18 @@ export function buildBbmWorkbook(XLSX, { month, periodLabel, ulpName, vehicle, c
   ws['!margins'] = { left: 0.3, right: 0.3, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 }
   ws['!pageSetup'] = { orientation: 'landscape', paperSize: 9, fitToWidth: 1, fitToHeight: 0 }
   for (let row = dailyStartRow; row < totalStart; row++) {
-    for (const [column, format] of [[3, '#,##0.#'], [4, '#,##0.#'], [6, '#,##0.###'], [7, '#,##0.##'], [11, '#,##0.##']]) {
+    for (const [column, maximumDigits] of [[3, 1], [4, 1], [6, 3], [7, 2], [11, 2]]) {
       const cell = ws[XLSX.utils.encode_cell({ r: row, c: column })]
-      if (cell?.t === 'n') cell.z = format
+      if (cell?.t === 'n') cell.z = excelNumberFormat(cell.v, maximumDigits)
     }
   }
-  const totalFormats = ['#,##0.#', '#,##0.###', '#,##0.###']
-  totalFormats.forEach((format, offset) => {
+  const totalDigits = [1, 3, 3]
+  totalDigits.forEach((maximumDigits, offset) => {
     const cell = ws[XLSX.utils.encode_cell({ r: totalStart + offset, c: 4 })]
-    if (cell?.t === 'n') cell.z = format
+    if (cell?.t === 'n') cell.z = excelNumberFormat(cell.v, maximumDigits)
   })
-  if (ws[XLSX.utils.encode_cell({ r: totalStart, c: 11 })]) ws[XLSX.utils.encode_cell({ r: totalStart, c: 11 })].z = '#,##0.##'
+  const totalCostCell = ws[XLSX.utils.encode_cell({ r: totalStart, c: 11 })]
+  if (totalCostCell?.t === 'n') totalCostCell.z = excelNumberFormat(totalCostCell.v, 2)
 
   const border = {
     top: { style: 'thin', color: { rgb: '7C919B' } },
