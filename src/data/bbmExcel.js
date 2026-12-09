@@ -54,7 +54,7 @@ export function buildBbmWorkbook(XLSX, { month, periodLabel, ulpName, vehicle, c
         first ? dayIndex + 1 : '',
         first ? dayName(day.date) : '',
         first ? longDate(day.date) : '',
-        first ? number(day.start) : '',
+        first && day.showStart ? number(day.start) : '',
         first ? number(day.end) : '',
         first ? (day.row?.photo ? 'Ada' : 'Belum ada') : '',
         purchase ? number(purchase.liters) : null,
@@ -142,22 +142,30 @@ export function buildBbmWorkbook(XLSX, { month, periodLabel, ulpName, vehicle, c
 
   const ws = XLSX.utils.aoa_to_sheet(data)
   ws['!merges'] = merges
-  ws['!cols'] = [5, 13, 19, 14, 14, 16, 12, 16, 22, 16, 14, 18].map((wch) => ({ wch }))
-  ws['!rows'] = data.map((_, index) => ({ hpt: index < 3 ? 22 : index === 4 ? 28 : index === dailyGroupRow || index === dailyHeaderRow || index === samplingHeader ? 27 : 20 }))
+  ws['!cols'] = [7, 15, 22, 16, 16, 18, 13, 18, 24, 18, 16, 20].map((wch) => ({ wch }))
+  ws['!rows'] = data.map((_, index) => ({
+    hpt: index < 3 ? 22
+      : index === 4 ? 28
+        : index === dailyGroupRow || index === dailyHeaderRow || index === samplingHeader ? 30
+          : index >= samplingHeader + 1 && index <= samplingHeader + 3 ? 34
+            : index >= noteRow && index <= noteRow + 2 ? 30
+              : index >= dailyStartRow && index < totalStart ? 23
+                : 21,
+  }))
   ws['!margins'] = { left: 0.3, right: 0.3, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 }
   ws['!pageSetup'] = { orientation: 'landscape', paperSize: 9, fitToWidth: 1, fitToHeight: 0 }
   for (let row = dailyStartRow; row < totalStart; row++) {
-    for (const [column, format] of [[3, '#,##0.0'], [4, '#,##0.0'], [6, '#,##0.000'], [7, '#,##0.00'], [11, '#,##0.00']]) {
+    for (const [column, format] of [[3, '#,##0.#'], [4, '#,##0.#'], [6, '#,##0.###'], [7, '#,##0.##'], [11, '#,##0.##']]) {
       const cell = ws[XLSX.utils.encode_cell({ r: row, c: column })]
       if (cell?.t === 'n') cell.z = format
     }
   }
-  const totalFormats = ['#,##0.0', '#,##0.000', '#,##0.000']
+  const totalFormats = ['#,##0.#', '#,##0.###', '#,##0.###']
   totalFormats.forEach((format, offset) => {
     const cell = ws[XLSX.utils.encode_cell({ r: totalStart + offset, c: 4 })]
     if (cell?.t === 'n') cell.z = format
   })
-  if (ws[XLSX.utils.encode_cell({ r: totalStart, c: 11 })]) ws[XLSX.utils.encode_cell({ r: totalStart, c: 11 })].z = '#,##0.00'
+  if (ws[XLSX.utils.encode_cell({ r: totalStart, c: 11 })]) ws[XLSX.utils.encode_cell({ r: totalStart, c: 11 })].z = '#,##0.##'
 
   const border = {
     top: { style: 'thin', color: { rgb: '7C919B' } },
