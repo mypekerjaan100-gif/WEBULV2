@@ -26,6 +26,10 @@ try {
   page.on('pageerror', (e) => errors.push(e.message))
   await page.route('**/src/data/bbmRepository.js*', (route) => route.fulfill({ contentType: 'application/javascript', body: `
     export const listBbmVehicles=async({month})=>{if(!/^\\d{4}-\\d{2}$/.test(month??''))throw Error('invalid input syntax for type date: \"'+month+'-01\"');return [{id:'vehicle',ulp_id:'ulp',label:'RODA 4',plate_display:'KB 1382 AX',location_id:'loc-1',location_name:'Kantor ULP Pemangkat',location_type:'UNIT_OFFICE',can_write:true},{id:'vehicle2',ulp_id:'ulp',label:'RODA 2 - Inspeksi TM/TR',plate_display:'KB 2644XT',location_id:'loc-2',location_name:'Sempalit',location_type:'KANTOR_JAGA',can_write:true}]};
+    export const listManagedBbmVehicles=async()=>({vehicles:[],templates:[{id:'template',name:'Template Roda 4',type:'Roda 4',assignment:'Dinas Gangguan',variant:''}],locations:[{id:'loc-1',name:'Kantor ULP Pemangkat',type:'UNIT_OFFICE'}]});
+    export const createBbmVehicle=async(payload)=>{window.createdBbmVehicle=payload;return{id:'new-vehicle',revision:1}};
+    export const updateBbmVehicle=async(payload)=>{window.updatedBbmVehicle=payload;return{id:payload.id,revision:payload.revision+1}};
+    export const endBbmVehicle=async(payload)=>{window.endedBbmVehicle=payload;return{id:payload.id,revision:payload.revision+1}};
     export const getBbmSheet=async(v,month)=>{if(!/^\\d{4}-\\d{2}$/.test(month??''))throw Error('invalid input syntax for type date: \"'+month+'-01\"');return window.bbmSaved??{rows:[],details:{},revision:0,initial_odometer:null,previous:null,can_write:true}};
     export const saveBbmSheet=async(v,m,rev,initial,rows,details)=>{
       if(window.failSave)throw Error('Laporan berubah. Muat ulang');
@@ -57,6 +61,19 @@ try {
     window.renderBbm = (write, preview = false, month = '2026-10') => root.render(React.createElement(Report, { key: `${write}:${preview}:${month}`, contractId: 'contract', up3Id: 'up3', ownUlpId: write ? 'ulp' : null, units: [{ uuid: 'ulp', type: 'ULP', displayName: 'ULP Pemangkat' }], canWrite: write, previewActive: preview, initialMonth: `${month}-01`, onMonthChange: (value) => window.renderBbm(write, preview, value), onEditorStateChange: (s) => { window.editor = s } }))
     window.renderBbm(true, false, '2026-11')
   })
+  await page.getByRole('heading', { name: /BERITA ACARA/ }).waitFor()
+  await page.getByRole('tab', { name: 'Kelola Kendaraan BBM' }).click()
+  await page.getByRole('heading', { name: 'Kelola Kendaraan BBM' }).waitFor()
+  await page.getByRole('button', { name: 'Tambah kendaraan' }).click()
+  await page.getByLabel('Jenis dan penugasan kendaraan BBM').click()
+  await page.getByRole('option', { name: /Roda 4/ }).click()
+  await page.getByLabel('Lokasi kendaraan BBM').click()
+  await page.getByRole('option', { name: 'Kantor ULP Pemangkat' }).click()
+  await page.getByLabel('Nopol kendaraan BBM baru').fill('KB 9999 ZZ')
+  await page.getByRole('button', { name: 'Simpan kendaraan' }).click()
+  await page.getByText('Kendaraan BBM berhasil ditambahkan.').waitFor()
+  assert.equal(await page.evaluate(() => window.createdBbmVehicle.plate), 'KB 9999 ZZ')
+  await page.getByRole('tab', { name: 'Lembar Harian' }).click()
   await page.getByRole('heading', { name: /BERITA ACARA/ }).waitFor()
   assert.match(await page.getByLabel('Kendaraan BBM').innerText(), /Kantor ULP Pemangkat/)
   const zoomOutput = page.locator('.bbm-zoom output')

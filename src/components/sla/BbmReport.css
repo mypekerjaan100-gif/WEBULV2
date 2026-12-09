@@ -266,3 +266,32 @@
   .bbm-zoom{margin-left:0;width:100%;justify-content:flex-end}
   .bbm-toast{bottom:12px;left:12px;right:12px;width:auto}
 }
+.bbm-vehicle-manager{padding:18px 0;color:var(--text-primary,#172b36)}
+.bbm-manager-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:16px}
+.bbm-manager-head h3{margin:0 0 4px;color:var(--color-heading,#071a33);font-size:18px}
+.bbm-manager-head p,.bbm-manager-form p{margin:0;color:var(--text-secondary,#536775);line-height:1.5}
+.bbm-manager-head>div:last-child,.bbm-manager-actions,.bbm-manager-row-actions{display:flex;gap:8px;flex-wrap:wrap}
+.bbm-manager-head button,.bbm-manager-form button,.bbm-manager-row-actions button{min-height:34px;border:1px solid var(--border-strong,#c8d3db);border-radius:6px;padding:6px 10px;background:var(--surface,#fff);color:var(--text-primary,#183c48);cursor:pointer}
+.bbm-manager-head button{display:inline-flex;align-items:center;gap:6px}
+.bbm-manager-head button:disabled,.bbm-manager-form button:disabled,.bbm-manager-row-actions button:disabled{opacity:.5;cursor:default}
+.bbm-manager-head .bbm-manager-primary,.bbm-manager-form .bbm-manager-primary{border-color:#087a68;background:#087a68;color:#fff}
+.bbm-manager-form .bbm-manager-danger{border-color:#b33b32;background:#fff4f2;color:#9a3028}
+.bbm-manager-form{margin:12px 0 18px;padding:16px;border:1px solid var(--border,#d7e0e5);border-radius:10px;background:var(--surface-subtle,#f8fafb)}
+.bbm-manager-form h4{margin:0 0 12px;color:var(--color-heading,#071a33)}
+.bbm-manager-fields{display:grid;grid-template-columns:2fr 1.4fr 1fr 1fr;gap:12px;margin-bottom:14px}
+.bbm-manager-fields label,.bbm-manager-end-month{display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:700;color:var(--text-secondary,#42536a)}
+.bbm-manager-fields input{box-sizing:border-box;width:100%;min-height:38px;border:1px solid var(--border-strong,#c8d3db);border-radius:6px;padding:7px 9px;background:var(--surface,#fff);color:var(--text-primary,#183c48)}
+.bbm-manager-form .bbm-cs-trigger,.bbm-manager-form .bbm-mp-trigger{max-width:none;width:100%;min-height:38px}
+.bbm-manager-actions{justify-content:flex-end;margin-top:14px}
+.bbm-manager-end-month{max-width:280px;margin-top:12px}
+.bbm-manager-table-wrap{overflow-x:auto;border:1px solid var(--border,#d7e0e5);border-radius:8px}
+.bbm-manager-table{width:100%;min-width:850px;border-collapse:collapse;background:var(--surface,#fff);font-size:12px}
+.bbm-manager-table th,.bbm-manager-table td{padding:10px 12px;border-bottom:1px solid var(--border,#d7e0e5);text-align:left;vertical-align:middle}
+.bbm-manager-table th{background:var(--surface-subtle,#f1f5f6);color:var(--text-secondary,#42536a);font-size:11px;text-transform:uppercase;letter-spacing:.035em}
+.bbm-manager-table tbody tr:last-child td{border-bottom:0}
+.bbm-manager-table td small{display:block;margin-top:3px;color:var(--text-muted,#6d7e87)}
+.bbm-manager-status{display:inline-block;border-radius:999px;padding:4px 8px;background:var(--surface-subtle,#eef2f4);color:var(--text-muted,#667b85);font-weight:700}
+.bbm-manager-status.is-active{background:#e6f3ef;color:#126652}
+.bbm-manager-empty{padding:24px;border:1px dashed var(--border-strong,#c8d3db);border-radius:8px;text-align:center;color:var(--text-muted,#667b85)}
+@media(max-width:900px){.bbm-manager-fields{grid-template-columns:1fr 1fr}}
+@media(max-width:640px){.bbm-manager-head{flex-direction:column}.bbm-manager-head>div:last-child{width:100%}.bbm-manager-head>div:last-child button{flex:1}.bbm-manager-fields{grid-template-columns:1fr}}

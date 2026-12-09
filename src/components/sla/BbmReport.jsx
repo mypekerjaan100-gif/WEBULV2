@@ -10,6 +10,7 @@ import { buildBbmWorkbook } from '../../data/bbmExcel.js'
 import BbmMonthPicker from './BbmMonthPicker.jsx'
 import BbmSelect from './BbmSelect.jsx'
 import BbmSummary from './BbmSummary.jsx'
+import BbmVehicleManager from './BbmVehicleManager.jsx'
 import ModernDatePicker from './ModernDatePicker.jsx'
 import './BbmReport.css'
 
@@ -542,8 +543,10 @@ export default function BbmReport({ contractId, up3Id, units, ownUlpId, canWrite
     }}>
       <button type="button" role="tab" id="bbm-tab-daily" aria-controls="bbm-panel-daily" aria-selected={tab === 'daily'} onClick={() => setTab('daily')}>Lembar Harian</button>
       <button type="button" role="tab" id="bbm-tab-summary" aria-controls="bbm-panel-summary" aria-selected={tab === 'summary'} disabled={busy} onClick={() => setTab('summary')}>Ringkasan Semua Unit</button>
+      {canWrite && ownUlpId && !previewActive && <button type="button" role="tab" id="bbm-tab-vehicles" aria-controls="bbm-panel-vehicles" aria-selected={tab === 'vehicles'} disabled={busy || dirty} onClick={() => setTab('vehicles')}>Kelola Kendaraan BBM</button>}
     </div>
     {tab === 'summary' && <div role="tabpanel" id="bbm-panel-summary" aria-labelledby="bbm-tab-summary"><BbmSummary contractId={contractId} up3Id={up3Id} units={units} ownUlpId={ownUlpId} initialMonth={month} dirty={dirty} onOpen={(id, period) => guardUnsaved(() => { setUlp(ownUlpId || ''); setMonth(period); setVehicleId(id); setTab('daily') })} /></div>}
+    {tab === 'vehicles' && canWrite && ownUlpId && !previewActive && <div role="tabpanel" id="bbm-panel-vehicles" aria-labelledby="bbm-tab-vehicles"><BbmVehicleManager contractId={contractId} up3Id={up3Id} ulpId={ownUlpId} initialMonth={month} onChanged={() => { setVehicleId(''); setReload((value) => value + 1) }} /></div>}
     <div role="tabpanel" id="bbm-panel-daily" aria-labelledby="bbm-tab-daily" hidden={tab !== 'daily'}>
     <div className="bbm-toolbar">
       <div><Icon name="fuel" /><strong>Laporan BBM</strong><span className="bbm-mode">{canWrite && !previewActive ? 'Lembar kerja harian' : 'Hanya lihat'}</span></div>
