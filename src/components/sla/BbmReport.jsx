@@ -6,6 +6,7 @@ import { BBM_SAMPLING_CHECKS, BBM_SAMPLING_NOTES, BBM_SAMPLING_RESULTS, BBM_TYPE
 import { listBbmVehicles, getBbmSheet, saveBbmSheet, uploadBbmPhoto, getBbmPhoto } from '../../data/bbmRepository.js'
 import { getAiPublicStatus, validateBbmOdometer } from '../../data/aiRepository.js'
 import { aiCheckMeta, describeAiFailure } from '../../data/aiValidation.js'
+import { buildBbmWorkbook } from '../../data/bbmExcel.js'
 import BbmMonthPicker from './BbmMonthPicker.jsx'
 import BbmSelect from './BbmSelect.jsx'
 import BbmSummary from './BbmSummary.jsx'
@@ -56,6 +57,7 @@ export default function BbmReport({ contractId, up3Id, units, ownUlpId, canWrite
   const [dirty, setDirty] = useState(false)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
+  const [exporting, setExporting] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState(null)
   const [confirm, setConfirm] = useState(null)
@@ -430,6 +432,23 @@ export default function BbmReport({ contractId, up3Id, units, ownUlpId, canWrite
     } catch (e) { showError(e.message, 'Laporan gagal disimpan') }
     finally { lock.current = false; setBusy(false) }
   }
+  const exportExcel = async () => {
+    if (!sheet || !vehicle || dirty || exporting) return
+    setExporting(true)
+    dismissNotice()
+    try {
+      const XLSX = await import('xlsx')
+      const { workbook, filename } = buildBbmWorkbook(XLSX, {
+        month, periodLabel, ulpName, vehicle, calculated, details, reportDate,
+      })
+      XLSX.writeFile(workbook, filename, { compression: true })
+      showNotice('success', 'File Excel laporan BBM berhasil dibuat.', 'Excel siap')
+    } catch (e) {
+      showError(e instanceof Error ? e.message : 'Excel belum dapat dibuat. Silakan coba lagi.', 'Excel gagal dibuat')
+    } finally {
+      setExporting(false)
+    }
+  }
   const aiStatusChip = (date) => {
     const check = aiChecks[date]
     if (!check || check.status === 'checking') return null
@@ -549,6 +568,7 @@ export default function BbmReport({ contractId, up3Id, units, ownUlpId, canWrite
           onChange={(next) => guardUnsaved(() => setVehicleId(next))}
         /></label>
         <button type="button" disabled={busy || loading} onClick={() => guardUnsaved(() => setReload((n) => n + 1))}><Icon name="refresh-cw" size={16} /> Muat ulang</button>
+        <button type="button" disabled={busy || loading || !sheet || !vehicle?.plate_display || dirty || exporting} title={dirty ? 'Simpan perubahan sebelum mengunduh Excel' : 'Unduh laporan BBM dalam format Excel'} onClick={exportExcel}><Icon name="download" size={16} />{exporting ? 'Menyiapkan…' : 'Unduh Excel'}</button>
         {canWrite && !previewActive && <button className="bbm-save" type="button" disabled={!editable || !dirty || !vehicle?.plate_display} onClick={save}><Icon name="save" size={16} />{busy ? 'Memproses…' : 'Simpan laporan'}</button>}
       </div>
     </div>
