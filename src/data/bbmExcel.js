@@ -65,7 +65,7 @@ export function buildBbmWorkbook(XLSX, { month, periodLabel, ulpName, vehicle, c
         purchase ? purchaseTotal(purchase) : null,
       ])
     }
-    dailyRanges.push({ start: firstRow, end: firstRow + purchases.length - 1, dayIndex })
+    dailyRanges.push({ start: firstRow, end: firstRow + purchases.length - 1 })
     if (purchases.length > 1) {
       for (let column = 0; column <= 5; column++) merges.push({
         s: { r: firstRow, c: column },
@@ -160,10 +160,10 @@ export function buildBbmWorkbook(XLSX, { month, periodLabel, ulpName, vehicle, c
   if (ws[XLSX.utils.encode_cell({ r: totalStart, c: 11 })]) ws[XLSX.utils.encode_cell({ r: totalStart, c: 11 })].z = '#,##0.00'
 
   const border = {
-    top: { style: 'thin', color: { rgb: 'AAB7C4' } },
-    bottom: { style: 'thin', color: { rgb: 'AAB7C4' } },
-    left: { style: 'thin', color: { rgb: 'AAB7C4' } },
-    right: { style: 'thin', color: { rgb: 'AAB7C4' } },
+    top: { style: 'thin', color: { rgb: '7C919B' } },
+    bottom: { style: 'thin', color: { rgb: '7C919B' } },
+    left: { style: 'thin', color: { rgb: '7C919B' } },
+    right: { style: 'thin', color: { rgb: '7C919B' } },
   }
   const ensureCell = (row, column) => {
     const address = XLSX.utils.encode_cell({ r: row, c: column })
@@ -176,53 +176,61 @@ export function buildBbmWorkbook(XLSX, { month, periodLabel, ulpName, vehicle, c
     }
   }
   const titleStyles = [
-    { font: { name: 'Calibri', sz: 16, bold: true, color: { rgb: 'FFFFFF' } }, fill: { patternType: 'solid', fgColor: { rgb: '17365D' } }, alignment: { horizontal: 'center', vertical: 'center' } },
-    { font: { name: 'Calibri', sz: 13, bold: true, color: { rgb: 'FFFFFF' } }, fill: { patternType: 'solid', fgColor: { rgb: '1F4E78' } }, alignment: { horizontal: 'center', vertical: 'center' } },
-    { font: { name: 'Calibri', sz: 12, bold: true, color: { rgb: '17365D' } }, fill: { patternType: 'solid', fgColor: { rgb: 'D9EAF7' } }, alignment: { horizontal: 'center', vertical: 'center' } },
+    { font: { name: 'Arial', sz: 16, bold: true, color: { rgb: '16242B' } }, alignment: { horizontal: 'center', vertical: 'center' } },
+    { font: { name: 'Arial', sz: 13, bold: true, color: { rgb: '16242B' } }, alignment: { horizontal: 'center', vertical: 'center' } },
+    { font: { name: 'Arial', sz: 12, bold: true, color: { rgb: '16242B' } }, alignment: { horizontal: 'center', vertical: 'center' } },
   ]
   titleStyles.forEach((style, row) => styleRange(row, row, 0, 11, style))
   styleRange(4, 4, 0, 11, {
-    font: { name: 'Calibri', sz: 10, italic: true, color: { rgb: '42536A' } },
-    fill: { patternType: 'solid', fgColor: { rgb: 'F3F7FA' } },
+    font: { name: 'Arial', sz: 10, color: { rgb: '42536A' } },
+    fill: { patternType: 'solid', fgColor: { rgb: 'FFFFFF' } },
     alignment: { horizontal: 'left', vertical: 'center', wrapText: true },
   })
   for (const row of [6, 7]) {
     for (const labelColumn of [0, 3, 6]) {
       ensureCell(row, labelColumn).s = {
-        font: { name: 'Calibri', sz: 10, bold: true, color: { rgb: 'FFFFFF' } },
-        fill: { patternType: 'solid', fgColor: { rgb: '1F4E78' } },
+        font: { name: 'Arial', sz: 10, bold: true, color: { rgb: '263944' } },
+        fill: { patternType: 'solid', fgColor: { rgb: 'F0F3F5' } },
         alignment: { horizontal: 'left', vertical: 'center' },
         border,
       }
       styleRange(row, row, labelColumn + 1, labelColumn === 6 ? 11 : labelColumn + 2, {
-        font: { name: 'Calibri', sz: 10, bold: true, color: { rgb: '17365D' } },
-        fill: { patternType: 'solid', fgColor: { rgb: 'EAF2F8' } },
+        font: { name: 'Arial', sz: 10, color: { rgb: '16242B' } },
+        fill: { patternType: 'solid', fgColor: { rgb: 'FFFFFF' } },
         alignment: { horizontal: 'left', vertical: 'center', wrapText: true },
         border,
       })
     }
   }
   styleRange(dailyGroupRow, dailyGroupRow, 0, 11, {
-    font: { name: 'Calibri', sz: 10, bold: true, color: { rgb: 'FFFFFF' } },
-    fill: { patternType: 'solid', fgColor: { rgb: '0F766E' } },
+    font: { name: 'Arial', sz: 10, bold: true, color: { rgb: '16242B' } },
+    fill: { patternType: 'solid', fgColor: { rgb: 'DCE9ED' } },
     alignment: { horizontal: 'center', vertical: 'center', wrapText: true },
     border,
   })
   styleRange(dailyHeaderRow, dailyHeaderRow, 0, 11, {
-    font: { name: 'Calibri', sz: 10, bold: true, color: { rgb: 'FFFFFF' } },
-    fill: { patternType: 'solid', fgColor: { rgb: '1F4E78' } },
+    font: { name: 'Arial', sz: 10, bold: true, color: { rgb: '16242B' } },
+    fill: { patternType: 'solid', fgColor: { rgb: 'EAF2F5' } },
     alignment: { horizontal: 'center', vertical: 'center', wrapText: true },
     border,
   })
   for (const range of dailyRanges) {
-    const fill = range.dayIndex % 2 === 0 ? 'FFFFFF' : 'F3F7FA'
     styleRange(range.start, range.end, 0, 11, {
-      font: { name: 'Calibri', sz: 9, color: { rgb: '1D2B3A' } },
-      fill: { patternType: 'solid', fgColor: { rgb: fill } },
+      font: { name: 'Arial', sz: 9, color: { rgb: '16242B' } },
+      fill: { patternType: 'solid', fgColor: { rgb: 'FFFFFF' } },
       alignment: { horizontal: 'center', vertical: 'center', wrapText: true },
       border,
     })
     for (let row = range.start; row <= range.end; row++) {
+      for (const column of [0, 1, 2, 3]) ensureCell(row, column).s = {
+        ...ensureCell(row, column).s,
+        font: { name: 'Arial', sz: 9, color: { rgb: '52616A' } },
+        fill: { patternType: 'solid', fgColor: { rgb: 'F0F3F5' } },
+      }
+      ensureCell(row, 11).s = {
+        ...ensureCell(row, 11).s,
+        fill: { patternType: 'solid', fgColor: { rgb: 'F1F5F6' } },
+      }
       for (const column of [3, 4, 6, 7, 11]) ensureCell(row, column).s = {
         ...ensureCell(row, column).s,
         alignment: { horizontal: 'right', vertical: 'center' },
@@ -235,63 +243,63 @@ export function buildBbmWorkbook(XLSX, { month, periodLabel, ulpName, vehicle, c
         const cell = ensureCell(row, column)
         if (cell.v === 'Belum ada') cell.s = {
           ...cell.s,
-          font: { name: 'Calibri', sz: 9, bold: true, color: { rgb: '9C5700' } },
-          fill: { patternType: 'solid', fgColor: { rgb: 'FFF2CC' } },
+          font: { name: 'Arial', sz: 9, color: { rgb: '7C5A13' } },
+          fill: { patternType: 'solid', fgColor: { rgb: 'FFF8E8' } },
         }
         if (cell.v === 'Ada') cell.s = {
           ...cell.s,
-          font: { name: 'Calibri', sz: 9, bold: true, color: { rgb: '375623' } },
-          fill: { patternType: 'solid', fgColor: { rgb: 'E2F0D9' } },
+          font: { name: 'Arial', sz: 9, color: { rgb: '1F6B41' } },
+          fill: { patternType: 'solid', fgColor: { rgb: 'EDF8F1' } },
         }
       }
     }
   }
   styleRange(totalStart, totalStart + 2, 0, 11, {
-    font: { name: 'Calibri', sz: 10, bold: true, color: { rgb: '17365D' } },
-    fill: { patternType: 'solid', fgColor: { rgb: 'D9EAD3' } },
+    font: { name: 'Arial', sz: 10, bold: true, color: { rgb: '263944' } },
+    fill: { patternType: 'solid', fgColor: { rgb: 'EDF4F2' } },
     alignment: { horizontal: 'center', vertical: 'center', wrapText: true },
     border,
   })
   ensureCell(totalStart, 11).s = {
-    font: { name: 'Calibri', sz: 11, bold: true, color: { rgb: 'FFFFFF' } },
-    fill: { patternType: 'solid', fgColor: { rgb: '0F766E' } },
+    font: { name: 'Arial', sz: 10, bold: true, color: { rgb: '263944' } },
+    fill: { patternType: 'solid', fgColor: { rgb: 'EDF4F2' } },
     alignment: { horizontal: 'right', vertical: 'center' },
     border,
   }
   styleRange(samplingTitle, samplingTitle, 1, 11, {
-    font: { name: 'Calibri', sz: 11, bold: true, color: { rgb: 'FFFFFF' } },
-    fill: { patternType: 'solid', fgColor: { rgb: '0F766E' } },
+    font: { name: 'Arial', sz: 11, bold: true, color: { rgb: '16242B' } },
+    fill: { patternType: 'solid', fgColor: { rgb: 'FFFFFF' } },
     alignment: { horizontal: 'left', vertical: 'center' },
     border,
   })
   styleRange(samplingHeader, samplingHeader, 0, 11, {
-    font: { name: 'Calibri', sz: 10, bold: true, color: { rgb: 'FFFFFF' } },
-    fill: { patternType: 'solid', fgColor: { rgb: '1F4E78' } },
+    font: { name: 'Arial', sz: 10, bold: true, color: { rgb: '16242B' } },
+    fill: { patternType: 'solid', fgColor: { rgb: 'EAF2F5' } },
     alignment: { horizontal: 'center', vertical: 'center', wrapText: true },
     border,
   })
   styleRange(samplingHeader + 1, samplingHeader + 3, 0, 11, {
-    font: { name: 'Calibri', sz: 9, color: { rgb: '1D2B3A' } },
-    fill: { patternType: 'solid', fgColor: { rgb: 'F8FBFD' } },
+    font: { name: 'Arial', sz: 9, color: { rgb: '16242B' } },
+    fill: { patternType: 'solid', fgColor: { rgb: 'FFFFFF' } },
     alignment: { horizontal: 'left', vertical: 'center', wrapText: true },
     border,
   })
   styleRange(noteRow, noteRow + 2, 0, 11, {
-    font: { name: 'Calibri', sz: 9, color: { rgb: '42536A' } },
-    fill: { patternType: 'solid', fgColor: { rgb: 'FFFBEA' } },
+    font: { name: 'Arial', sz: 9, color: { rgb: '42536A' } },
+    fill: { patternType: 'solid', fgColor: { rgb: 'FFFFFF' } },
     alignment: { horizontal: 'left', vertical: 'center', wrapText: true },
     border,
   })
   ensureCell(noteRow, 0).s = {
-    font: { name: 'Calibri', sz: 9, bold: true, color: { rgb: '17365D' } },
-    fill: { patternType: 'solid', fgColor: { rgb: 'FFF2CC' } },
+    font: { name: 'Arial', sz: 9, bold: true, color: { rgb: '16242B' } },
+    fill: { patternType: 'solid', fgColor: { rgb: 'FFFFFF' } },
     alignment: { horizontal: 'left', vertical: 'center' },
     border,
   }
   for (const row of [data.length - 5, data.length - 4, data.length - 1]) {
     styleRange(row, row, 0, 11, {
-      font: { name: 'Calibri', sz: 10, bold: row === data.length - 1, color: { rgb: '17365D' } },
-      fill: { patternType: 'solid', fgColor: { rgb: row === data.length - 5 ? 'EAF2F8' : 'FFFFFF' } },
+      font: { name: 'Arial', sz: 10, bold: row === data.length - 1, color: { rgb: '16242B' } },
+      fill: { patternType: 'solid', fgColor: { rgb: 'FFFFFF' } },
       alignment: { horizontal: 'center', vertical: 'center', wrapText: true },
     })
   }
