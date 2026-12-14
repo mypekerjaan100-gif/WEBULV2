@@ -267,7 +267,7 @@ export default function SLAPelayananTeknikPage({
   const isCustomCoordinatorUlp = customRoleCode === 'CUSTOM_KOORDINATOR_ULP' && customScopeLevel === 'ULP'
   const isCustomCoordinatorArea = customRoleCode === 'CUSTOM_KOORDINATOR_AREA' && customScopeLevel === 'UP3'
   const canViewBbm = isSuperAdmin || isAdminUp3 || isAdminUlp || isCustomCoordinatorArea
-  const canViewToolIssues = isCustomK3 || isCustomCoordinatorUlp
+  const canViewToolIssues = isCustomK3 || isCustomCoordinatorUlp || isCustomCoordinatorArea
   const customCanEdit = (menu) => customMenuLevel(menu) === 'edit'
   const canMutateLembur = isSuperAdmin || (isAdminUlp && role === 'ulp') || isAdminUp3 || (isCustomRole && customCanEdit('lembur'))
   const canViewVehicles = isSuperAdmin || isAdminUp3 || isAdminUlp || isManagement || customCanRead('alat_kendaraan')
@@ -1550,7 +1550,8 @@ export default function SLAPelayananTeknikPage({
           overviewEnabled={isSuperAdmin || isAdminUp3 || !isManagement}
           canPickUlp={isSuperAdmin || isAdminUp3 || isManagement || isCustomUp3}
           canViewToolIssues={canViewToolIssues}
-          canVerifyIssue={isCustomCoordinatorUlp && customCanRead('alat_kendaraan')}
+          canVerifyIssue={(isCustomCoordinatorUlp || isCustomCoordinatorArea) && customCanRead('alat_kendaraan')}
+          issueWorkflowRole={isCustomCoordinatorArea ? 'area' : isCustomCoordinatorUlp ? 'ulp' : null}
           canManage={isSuperAdmin || (isCustomRole && customCanEdit('alat_kendaraan'))}
           canManagePlate={isSuperAdmin || isAdminUlp}
           canInspect={isSuperAdmin || (isCustomRole && customCanEdit('alat_kendaraan'))}

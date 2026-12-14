@@ -21,8 +21,19 @@ export async function getToolInspectionBundle({ contractId, up3Id, ulpId }) {
     ...scope({ contractId, up3Id }),
     p_ulp_id: ulpId,
   })
+  const issueIds = [...new Set((data?.vehicles ?? []).flatMap((vehicle) => (
+    (vehicle.assets ?? []).map((asset) => asset.open_issue?.id).filter(Boolean)
+  )))]
+  const workflows = new Map((await Promise.all(issueIds.map(async (id) => (
+    [id, await rpc('ops_get_tool_issue_workflow', { p_issue_id: id })]
+  )))).map(([id, workflow]) => [String(id), workflow]))
   return {
-    vehicles: data?.vehicles ?? [],
+    vehicles: (data?.vehicles ?? []).map((vehicle) => ({
+      ...vehicle,
+      assets: (vehicle.assets ?? []).map((asset) => asset.open_issue
+        ? { ...asset, open_issue: { ...asset.open_issue, ...(workflows.get(String(asset.open_issue.id)) ?? {}) } }
+        : asset),
+    })),
     history: data?.history ?? [],
     openIssues: data?.open_issues ?? [],
   }
@@ -56,6 +67,17 @@ export async function listOpenToolIssues({ contractId, up3Id }) {
 export async function verifyToolIssueHandover({ issueId, verifiedAt, expectedRevision }) {
   return rpc('ops_verify_tool_issue_handover', {
     p_issue_id: issueId, p_verified_at: verifiedAt, p_expected_revision: expectedRevision,
+  })
+}
+
+export async function advanceToolIssue({ issueId, action, occurredAt, note, photoPaths, expectedRevision }) {
+  return rpc('ops_advance_tool_issue', {
+    p_issue_id: issueId,
+    p_action: action,
+    p_occurred_at: occurredAt,
+    p_note: note ?? '',
+    p_photo_paths: photoPaths ?? null,
+    p_expected_revision: expectedRevision,
   })
 }
 

@@ -105,7 +105,7 @@ export default function UlpToolUnitPanel({
   }
 
   const openResolve = (asset) => {
-    if (!canResolveIssue || !asset.open_issue?.handover_verified_at) return
+    if (!canResolveIssue || !asset.open_issue?.ulp_handed_over_at) return
     setResolveTarget({
       ...asset.open_issue,
       asset_id: asset.id,
@@ -115,7 +115,7 @@ export default function UlpToolUnitPanel({
     })
     setResolveForm({
       resolvedAt: pontianakInputValue(),
-      note: 'Serah terima alat pengganti kepada ULP.',
+      note: 'Alat pengganti telah diterima dari Koordinator ULP.',
       files: [],
     })
     setResolveError('')
@@ -125,9 +125,9 @@ export default function UlpToolUnitPanel({
     event.preventDefault()
     if (!resolveTarget) return
     setResolveError('')
-    if (!resolveForm.resolvedAt) { setResolveError('Tanggal dan waktu serah terima wajib diisi.'); return }
-    if (!resolveForm.note.trim()) { setResolveError('Catatan serah terima wajib diisi.'); return }
-    if (!resolveForm.files.length) { setResolveError('Minimal satu foto alat pengganti wajib diunggah.'); return }
+    if (!resolveForm.resolvedAt) { setResolveError('Tanggal dan waktu penerimaan wajib diisi.'); return }
+    if (!resolveForm.note.trim()) { setResolveError('Catatan penerimaan wajib diisi.'); return }
+    if (!resolveForm.files.length) { setResolveError('Minimal satu foto penerimaan alat pengganti wajib diunggah.'); return }
     setSubmitting(true)
     try {
       const paths = []
@@ -231,7 +231,7 @@ export default function UlpToolUnitPanel({
                   </td>
                   <td data-label="Aksi">
                     {issue && canResolveIssue && (
-                      <Button variant="primary" size="small" disabled={!issue.handover_verified_at} onClick={() => openResolve(asset)}>Selesaikan</Button>
+                       <Button variant="primary" size="small" disabled={!issue.ulp_handed_over_at} onClick={() => openResolve(asset)}>Konfirmasi Diterima</Button>
                     )}
                     {!underlyingIssue && canInspect && canViewToolIssues && (
                       <Button variant="secondary" size="small" disabled={!asset.id} onClick={() => openInspect(asset)}>
@@ -239,7 +239,7 @@ export default function UlpToolUnitPanel({
                       </Button>
                     )}
                     {!underlyingIssue && !canInspect && <span className="tool-muted">Hanya lihat</span>}
-                    {issue && <span className="tool-muted">{issue.handover_verified_at ? `Diverifikasi ${formatDateTime(issue.handover_verified_at)} · menunggu serah terima ke ULP` : 'Menunggu verifikasi Koordinator ULP'}</span>}
+                    {issue && <span className="tool-muted">{issue.ulp_handed_over_at ? `Diserahkan ke K3 ${formatDateTime(issue.ulp_handed_over_at)} · konfirmasi penerimaan` : issue.damage_verified_at ? 'Kerusakan terverifikasi · penggantian sedang diproses' : 'Menunggu verifikasi Koordinator ULP'}</span>}
                   </td>
                 </tr>
               )
@@ -346,14 +346,14 @@ export default function UlpToolUnitPanel({
       <Modal
         open={Boolean(resolveTarget)}
         onClose={() => { if (!submitting) setResolveTarget(null) }}
-        title={`Selesaikan issue ${resolveTarget?.equipment_name || 'alat'}`}
+        title={`Konfirmasi penerimaan ${resolveTarget?.equipment_name || 'alat'}`}
         size="large"
         dismissDisabled={submitting}
         footer={(
           <>
             <Button variant="ghost" disabled={submitting} onClick={() => setResolveTarget(null)}>Batal</Button>
             <Button variant="primary" disabled={submitting} onClick={submitResolution}>
-              {submitting ? 'Menyimpan...' : 'Simpan Serah Terima'}
+              {submitting ? 'Menyimpan...' : 'Konfirmasi Diterima'}
             </Button>
           </>
         )}
@@ -367,7 +367,7 @@ export default function UlpToolUnitPanel({
             {resolveTarget?.damaged_before_life && <span className="tool-warning">Rusak sebelum masa pakai standar</span>}
           </div>
           <div className="tool-form-grid">
-            <FormField label="Tanggal & waktu serah terima" required>
+            <FormField label="Tanggal & waktu penerimaan" required>
               <Input
                 type="datetime-local"
                 value={resolveForm.resolvedAt}
@@ -376,7 +376,7 @@ export default function UlpToolUnitPanel({
                 onChange={(event) => setResolveForm((current) => ({ ...current, resolvedAt: event.target.value }))}
               />
             </FormField>
-            <FormField label="Catatan serah terima" required>
+            <FormField label="Catatan penerimaan" required>
               <Input
                 value={resolveForm.note}
                 maxLength={2000}
@@ -384,7 +384,7 @@ export default function UlpToolUnitPanel({
               />
             </FormField>
           </div>
-          <FormField label="Foto alat pengganti" required>
+          <FormField label="Foto penerimaan alat pengganti" required>
             <PhotoPicker
               files={resolveForm.files}
               disabled={submitting}
@@ -392,8 +392,7 @@ export default function UlpToolUnitPanel({
             />
           </FormField>
           <Alert tone="info">
-            Waktu serah terima ini menjadi awal masa pakai alat pengganti, bukti penyerahan dari K3 ke ULP,
-            dan verifikasi bahwa unit pengganti sudah diperiksa.
+            Konfirmasi K3 menutup issue dan menjadi awal masa pakai alat pengganti pada unit yang sama.
           </Alert>
         </form>
       </Modal>

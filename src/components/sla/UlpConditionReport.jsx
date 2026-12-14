@@ -43,7 +43,7 @@ function vehicleBadge(summary) {
 
 export default function UlpConditionReport({
   contractUuid, up3Uuid, ownUlpUuid, canManage, canManagePlate = false, canInspect = false,
-  canResolveIssue = false, canVerifyIssue = false, canViewToolIssues = false,
+  canResolveIssue = false, canVerifyIssue = false, canViewToolIssues = false, issueWorkflowRole = null,
   canPickUlp, units = [], initialMonth, initialUlpId = null,
   overviewEnabled = true, onMonthChange, onEditorStateChange, onOpenStandards,
 }) {
@@ -548,7 +548,7 @@ export default function UlpConditionReport({
     </header>
 
     {error && <div className="uc-alert uc-alert--error" role="alert">{error}<button type="button" className="sla-btn" disabled={saving} onClick={() => { if (canChangeContext()) setReloadToken((value) => value + 1) }}>Muat Ulang</button></div>}
-    {canVerifyIssue && <CoordinatorToolIssues contractId={contractUuid} up3Id={up3Uuid} ulpId={ulpId} units={units} reloadToken={toolReloadToken} onChanged={handleToolChanged} />}
+    {canVerifyIssue && issueWorkflowRole && <CoordinatorToolIssues contractId={contractUuid} up3Id={up3Uuid} ulpId={ulpId} units={units} mode={issueWorkflowRole} reloadToken={toolReloadToken} onChanged={handleToolChanged} />}
     {message && <p className="uc-alert" role="status">{message}</p>}
 
     {selectedVehicle && selectedSummary ? (

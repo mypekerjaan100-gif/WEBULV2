@@ -171,9 +171,13 @@ function UnitInspectionCard({
       {issue && (
         <span className="tool-detail-unit-hint">
           <Icon name="clock" size={12} />
-          {issue.handover_verified_at
-            ? `Diverifikasi ${formatDateTime(issue.handover_verified_at)} · menunggu serah terima`
-            : 'Menunggu verifikasi Koordinator ULP'}
+          {issue.ulp_handed_over_at
+            ? `Diserahkan ke K3 ${formatDateTime(issue.ulp_handed_over_at)} · konfirmasi penerimaan`
+            : issue.area_handed_over_at
+              ? 'Alat pengganti dalam proses Koordinator ULP'
+              : issue.damage_verified_at
+                ? 'Kerusakan terverifikasi · proses Koordinator Area'
+                : 'Menunggu verifikasi Koordinator ULP'}
         </span>
       )}
       {(showResolve || showInspect || showReadOnly) && (
@@ -182,10 +186,10 @@ function UnitInspectionCard({
             <button
               type="button"
               className="tool-action-btn is-warning"
-              disabled={submitting || !issue.handover_verified_at}
+              disabled={submitting || !issue.ulp_handed_over_at}
               onClick={() => onResolve?.(asset)}
             >
-              <Icon name="refresh-cw" size={12} /> Serah Terima
+              <Icon name="check-circle" size={12} /> Konfirmasi Diterima
             </button>
           )}
           {showInspect && (
@@ -495,7 +499,7 @@ export default function UlpToolInspectionMatrix({
 }) {
   const [editor, setEditor] = useState(null)
   const [inspectForm, setInspectForm] = useState({ condition: 'GOOD', inspectedAt: pontianakInputValue(), note: '', files: [] })
-  const [resolveForm, setResolveForm] = useState({ resolvedAt: pontianakInputValue(), note: 'Serah terima alat pengganti kepada ULP.', files: [] })
+  const [resolveForm, setResolveForm] = useState({ resolvedAt: pontianakInputValue(), note: 'Alat pengganti telah diterima dari Koordinator ULP.', files: [] })
   const [formError, setFormError] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [detailModal, setDetailModal] = useState(null)
@@ -571,11 +575,11 @@ export default function UlpToolInspectionMatrix({
   }
 
   const openResolve = (item, asset) => {
-    if (submitting || !canResolveIssue || !asset.open_issue?.handover_verified_at || future) return
+    if (submitting || !canResolveIssue || !asset.open_issue?.ulp_handed_over_at || future) return
     if (!confirmSwitch(asset.id)) return
     const init = {
       resolvedAt: pontianakInputValue(),
-      note: 'Serah terima alat pengganti kepada ULP.',
+      note: 'Alat pengganti telah diterima dari Koordinator ULP.',
     }
     editorInitRef.current = init
     setDetailModal(null)
@@ -660,11 +664,11 @@ export default function UlpToolInspectionMatrix({
 
   const submitResolution = async (event) => {
     event.preventDefault()
-    if (!editor?.asset?.open_issue?.handover_verified_at) return
+    if (!editor?.asset?.open_issue?.ulp_handed_over_at) return
     setFormError('')
-    if (!resolveForm.resolvedAt) { setFormError('Tanggal dan waktu serah terima wajib diisi.'); return }
-    if (!resolveForm.note.trim()) { setFormError('Catatan serah terima wajib diisi.'); return }
-    if (!resolveForm.files.length) { setFormError('Minimal satu foto alat pengganti wajib diunggah.'); return }
+    if (!resolveForm.resolvedAt) { setFormError('Tanggal dan waktu penerimaan wajib diisi.'); return }
+    if (!resolveForm.note.trim()) { setFormError('Catatan penerimaan wajib diisi.'); return }
+    if (!resolveForm.files.length) { setFormError('Minimal satu foto penerimaan alat pengganti wajib diunggah.'); return }
     setSubmitting(true)
     try {
       const issue = editor.asset.open_issue
@@ -686,7 +690,7 @@ export default function UlpToolInspectionMatrix({
         photoPaths: paths,
         expectedRevision: issue.revision,
       })
-      onMessage?.(`Issue ${editor.asset.equipment_name} unit ${editor.asset.asset_sequence} selesai. Alat pengganti menempati unit ${editor.asset.asset_sequence} yang sama dan tercatat sudah diperiksa.`)
+      onMessage?.(`Penerimaan ${editor.asset.equipment_name} unit ${editor.asset.asset_sequence} dikonfirmasi. Issue selesai dan alat pengganti menempati unit yang sama.`)
       setEditor(null)
       await onChanged?.()
     } catch (submitError) {
@@ -907,7 +911,7 @@ export default function UlpToolInspectionMatrix({
         title={editor
           ? editor.mode === 'inspect'
             ? `Isi Inspeksi · ${editorItem?.name || editor?.asset.equipment_name || 'Alat'}`
-            : `Serah Terima Pengganti · ${editorItem?.name || editor?.asset.equipment_name || 'Alat'}`
+            : `Konfirmasi Penerimaan Pengganti · ${editorItem?.name || editor?.asset.equipment_name || 'Alat'}`
           : `Rincian Peralatan · ${detailItem?.name || 'Alat'}${vehicleLabel ? ` · ${vehicleLabel}` : ''}`}
         footer={editor ? (
           <div className="tool-modal-actions">
@@ -917,7 +921,7 @@ export default function UlpToolInspectionMatrix({
               disabled={submitting}
               onClick={editor?.mode === 'inspect' ? submitInspection : submitResolution}
             >
-              {submitting ? 'Menyimpan...' : editor?.mode === 'inspect' ? 'Simpan Inspeksi' : 'Simpan Serah Terima'}
+              {submitting ? 'Menyimpan...' : editor?.mode === 'inspect' ? 'Simpan Inspeksi' : 'Konfirmasi Diterima'}
             </Button>
           </div>
         ) : (
