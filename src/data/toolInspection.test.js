@@ -29,6 +29,7 @@ const vehicleMigration = read('../../supabase/migrations/20261029100000_ops_vehi
 const vehicleModal = read('../components/sla/VehicleInspectionModal.jsx')
 const vehicleResult = read('../components/sla/VehicleInspectionResultModal.jsx')
 const style = read('../styles/index.css')
+const evidenceLimit = read('../../supabase/migrations/20261214150000_tool_evidence_500kb_limit.sql')
 
 // --- Fondasi data ---
 for (const table of ['ops_tool_assets', 'ops_tool_inspections', 'ops_tool_issues']) {
@@ -98,6 +99,10 @@ assert(repo.includes("bucket_id = 'ops-tool-evidence'") === false && repo.includ
 assert(repo.includes('crypto.randomUUID()'), 'Nama berkas bukti harus unik')
 assert(evidence.includes('prepareToolEvidence'), 'Kompresi bukti hilang')
 assert(evidence.includes("'image/jpeg'") && evidence.includes("'image/png'") && evidence.includes("'image/webp'"), 'Format bukti harus dibatasi')
+assert(evidence.includes('const TARGET_BYTES = 500 * 1024'), 'Kompresi bukti alat harus menargetkan 500 KB')
+assert(evidence.includes('OUTPUT_DIMENSIONS') && evidence.includes('OUTPUT_QUALITIES'), 'Kompresi bukti alat harus bertahap')
+assert(evidenceLimit.includes('set file_size_limit = 512000'), 'Bucket bukti alat harus membatasi unggahan 500 KB')
+assert(evidenceLimit.includes('v_size > 512000'), 'RPC harus menolak bukti alat di atas 500 KB')
 
 // --- UI rekap + inspeksi dalam satu baris alat ---
 assert(matrix.includes(' Kontrak</span>') && report.includes('Jumlah Baik + Rusak harus sama dengan jumlah kontrak'), 'Kolom jumlah kontrak hilang')
