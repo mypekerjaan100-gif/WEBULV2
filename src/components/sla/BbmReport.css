@@ -52,9 +52,9 @@
 .bbm-money>input{flex:1 1 0;width:0;min-width:0;padding-left:0;padding-right:2px}
 .bbm-purchase-kind{display:grid;grid-template-columns:1fr 1.15fr;min-width:0}
 .bbm-purchase-kind .bbm-cs-trigger.is-compact:first-child{border-right:1px solid #d4e0e4}
-.bbm-calculated-liter{display:block;padding:6px 4px;text-align:right;color:#52616a;font-variant-numeric:tabular-nums;background:#f0f3f5}
-.bbm-amount>.bbm-nominal{min-height:30px;margin:-1px 0}
-.bbm-amount>.bbm-nominal input{text-align:right}
+.bbm-calculated-liter{display:flex;align-items:center;justify-content:flex-end;box-sizing:border-box;height:31px;padding:0 6px;text-align:right;color:#52616a;font-variant-numeric:tabular-nums;background:#f0f3f5}
+.bbm-amount>.bbm-nominal{height:31px;min-height:0;padding:0 6px;gap:3px}
+.bbm-amount>.bbm-nominal input{height:30px;padding:0;text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
 .bbm-future{color:#9aa8b0;background:#fafbfc}
 .bbm-today td:first-child{box-shadow:inset 3px 0 #198873;font-weight:bold}
 .bbm-odo{display:flex;align-items:center;gap:1px}
@@ -70,8 +70,8 @@
 .bbm-photo label{position:relative;overflow:hidden}
 .bbm-photo input[type=file]{position:absolute;inset:0;opacity:0;cursor:pointer;padding:0;width:100%}
 .bbm-photo label:focus-within{outline:2px solid #18886c}
-.bbm-amount{background:#f1f5f6;font-variant-numeric:tabular-nums;text-align:right;padding-right:6px}
-.bbm-row-actions{display:inline-flex;gap:2px;margin-left:4px;opacity:0;transition:opacity .15s}
+.bbm-amount{position:relative;background:#f1f5f6;font-variant-numeric:tabular-nums;text-align:right;padding-right:6px}
+.bbm-row-actions{position:absolute;z-index:1;top:50%;right:3px;display:inline-flex;gap:2px;margin:0;padding:2px;border-radius:4px;background:rgba(241,245,246,.96);opacity:0;transform:translateY(-50%);transition:opacity .15s}
 .bbm-grid tbody tr:hover .bbm-row-actions,.bbm-grid tbody tr:focus-within .bbm-row-actions{opacity:1}
 .bbm-row-actions .bbm-add{color:#0a6b57}
 .bbm-row-actions .bbm-remove{color:#c0392f}

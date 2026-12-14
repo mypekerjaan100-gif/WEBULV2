@@ -29,6 +29,12 @@ const PURCHASE_MODES = [
   { value: 'liter', label: 'Per Liter' },
   { value: 'nominal', label: 'Per Nominal' },
 ]
+const nominalInputValue = (value) => {
+  if (value === '' || value == null) return ''
+  const numeric = Number(value)
+  return Number.isFinite(numeric) ? numeric.toLocaleString('id-ID', { maximumFractionDigits: 0 }) : ''
+}
+const nominalInputNumber = (value) => value.replace(/\D/g, '').replace(/^0+(?=\d)/, '')
 const ZOOM_LEVELS = [70, 80, 90, 100, 110]
 const ZOOM_STORAGE_KEY = 'bbm-table-zoom'
 const readStoredZoom = () => {
@@ -630,7 +636,7 @@ export default function BbmReport({ contractId, up3Id, units, ownUlpId, canWrite
                 <td>{p ? <BbmSelect compact ariaLabel={`Tempat pembelian ${day.date} ${pi + 1}`} value={p.place || ''} disabled={!editable} placeholder="Pilih" options={bbmPlaceOptions(p.place)} onChange={(place) => updatePurchase(day.date, pi, { place })} /> : '—'}</td>
                 <td>{p ? photoCell(day.date, p.photo, pi) : '—'}</td>
                 <td className="bbm-auto">Ltr</td><td className="bbm-auto bbm-num">{p ? fmt(p.liters, 3) : '—'}</td><td className="bbm-auto bbm-num">{p ? bbmRupiah(p.price) : '—'}</td>
-                <td className="bbm-amount">{p?.input_mode === 'nominal' ? <div className="bbm-money bbm-nominal"><span aria-hidden="true">Rp</span><input aria-label={`Nominal pembelian ${day.date} ${pi + 1}`} type="number" min="0" step="0.01" value={p.amount ?? ''} disabled={!editable} onChange={(e) => updatePurchase(day.date, pi, { amount: e.target.value })} /></div> : <span>{p ? bbmRupiah(purchaseTotal(p)) : '—'}</span>}{editable && day.date <= today && <span className="bbm-row-actions">
+                <td className="bbm-amount">{p?.input_mode === 'nominal' ? <div className="bbm-money bbm-nominal"><span aria-hidden="true">Rp</span><input aria-label={`Nominal pembelian ${day.date} ${pi + 1}`} type="text" inputMode="numeric" maxLength={15} value={nominalInputValue(p.amount)} disabled={!editable} onChange={(e) => updatePurchase(day.date, pi, { amount: nominalInputNumber(e.target.value) })} /></div> : <span>{p ? bbmRupiah(purchaseTotal(p)) : '—'}</span>}{editable && day.date <= today && <span className="bbm-row-actions">
                   {pi === ps.length - 1 && r.purchases.length < 10 && <button type="button" className="bbm-add" title="Tambah pembelian" aria-label={`Tambah pembelian ${day.date}`} onClick={() => updateRow(day.date, { purchases: [...r.purchases, emptyPurchase()] })}><Icon name="plus" size={13} /></button>}
                   {p && <button type="button" className="bbm-remove" title="Hapus pembelian" aria-label={`Hapus pembelian ${day.date} ${pi + 1}`} onClick={() => askConfirm({ title: 'Hapus pembelian?', description: `Pembelian ${pi + 1} pada ${labelDate(day.date, { day: 'numeric', month: 'long', year: 'numeric' })} akan dihapus dari laporan.`, confirmLabel: 'Hapus', cancelLabel: 'Batal', tone: 'danger', icon: 'alert-triangle', onConfirm: () => updateRow(day.date, { purchases: r.purchases.filter((_, i) => i !== pi) }) })}><Icon name="close" size={13} /></button>}
                 </span>}</td>

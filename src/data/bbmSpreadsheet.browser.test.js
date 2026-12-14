@@ -299,7 +299,16 @@ try {
   await modeSelect.click()
   await page.getByRole('option', { name: 'Per Nominal', exact: true }).click()
   const nominalInput = page.getByLabel('Nominal pembelian 2026-10-01 1', { exact: true })
-  assert.equal(await nominalInput.inputValue(), '500000')
+  assert.equal(await nominalInput.inputValue(), '500.000')
+  const nominalCell = page.locator('td:has([aria-label="Nominal pembelian 2026-10-01 1"])')
+  assert.equal(await nominalCell.evaluate((el) => {
+    const input = el.querySelector('input')
+    const label = el.querySelector('.bbm-nominal > span')
+    const gap = input.getBoundingClientRect().left - label.getBoundingClientRect().right
+    return gap >= 0 && gap <= 5
+  }), true, 'Prefix Rp harus berdekatan dengan nominal')
+  const nominalRowHeight = (await actionRow.boundingBox()).height
+  assert(nominalRowHeight <= actionBox.height + 1, 'Mode Per Nominal tidak boleh menambah tinggi baris')
   await priceField.fill('13000')
   assert.equal(await page.getByLabel('Liter otomatis 2026-10-01 1', { exact: true }).innerText(), '38,462')
   assert.match(await page.locator('.bbm-grid').first().locator('tfoot tr').first().innerText(), /Rp 500\.000/)
