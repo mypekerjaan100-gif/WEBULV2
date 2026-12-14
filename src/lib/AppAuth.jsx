@@ -388,6 +388,7 @@ function AuthFormShell({ title, children }) {
 function SignInForm({ onSignIn, onForgotPassword, error }) {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
+  const [passwordVisible, setPasswordVisible] = useState(false)
   const [submitting, setSubmitting] = useState(false)
 
   const handleSubmit = async (e) => {
@@ -421,17 +422,39 @@ function SignInForm({ onSignIn, onForgotPassword, error }) {
           />
         </div>
         <div className="auth-field">
-          <label>
+          <label htmlFor="login-password">
             Password
           </label>
-          <input
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-            autoComplete="current-password"
-            className="ui-control"
-          />
+          <div className="auth-password-control">
+            <input
+              id="login-password"
+              type={passwordVisible ? 'text' : 'password'}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+              autoComplete="current-password"
+              className="ui-control"
+            />
+            <button
+              type="button"
+              className="auth-password-toggle"
+              onClick={() => setPasswordVisible((visible) => !visible)}
+              aria-label={passwordVisible ? 'Sembunyikan password' : 'Tampilkan password'}
+              aria-pressed={passwordVisible}
+              title={passwordVisible ? 'Sembunyikan password' : 'Tampilkan password'}
+            >
+              {passwordVisible ? (
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="m3 3 18 18M10.6 10.7a2 2 0 0 0 2.7 2.7M9.9 4.2A10.6 10.6 0 0 1 12 4c5.5 0 9 5.2 9 5.2a15 15 0 0 1-2.2 2.7M6.6 6.6A15.2 15.2 0 0 0 3 9.2S6.5 14.5 12 14.5c1 0 1.8-.2 2.6-.5" />
+                </svg>
+              ) : (
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M3 9.2S6.5 4 12 4s9 5.2 9 5.2-3.5 5.3-9 5.3-9-5.3-9-5.3Z" />
+                  <circle cx="12" cy="9.25" r="2.25" />
+                </svg>
+              )}
+            </button>
+          </div>
         </div>
         <button
           type="submit"
