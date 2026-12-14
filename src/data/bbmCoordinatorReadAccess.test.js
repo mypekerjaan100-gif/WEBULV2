@@ -14,7 +14,7 @@ assert(migration.includes("not p_write"), 'Akses Koordinator Area harus hanya ba
 assert(migration.includes('bbm_private.can_manage_ulp'), 'Hak tulis Admin ULP harus dipertahankan')
 assert(migration.includes("'bbm.read'"), 'Izin baca BBM harus tercatat')
 assert(app.includes("'laporan-bbm': isCustomCoordinatorArea"), 'Menu BBM harus terlihat untuk Koordinator Area')
-assert(page.includes('canViewVehicleManagement={isCustomCoordinatorArea}'), 'Daftar kendaraan harus tersedia')
+assert(page.includes('canViewVehicleManagement={isCustomCoordinatorArea || isCustomCoordinatorUlp}'), 'Daftar kendaraan harus tersedia')
 assert(page.includes('canWrite={isAdminUlp}'), 'Koordinator Area tidak boleh menerima hak tulis')
 assert(report.includes("canViewVehicleManagement = false"), 'Mode daftar kendaraan baca-saja harus eksplisit')
 assert(manager.includes("readOnly = false"), 'Pengelola kendaraan harus mendukung mode baca-saja')

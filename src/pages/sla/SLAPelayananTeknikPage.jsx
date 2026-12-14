@@ -185,6 +185,8 @@ export default function SLAPelayananTeknikPage({
     if (customMenuAccess) {
       const allowed = ['sla', 'variable-cost', 'lembur', 'kendaraan-ulp', 'laporan-bbm'].filter((id) => {
         if (id === 'laporan-bbm') return customRoleCode === 'CUSTOM_KOORDINATOR_AREA'
+          || customRoleCode === 'CUSTOM_KOORDINATOR_ULP'
+          || ['read', 'edit', 'verify'].includes(customMenuAccess?.bbm ?? 'none')
         const menu = { 'sla': 'sla', 'variable-cost': 'variable_cost', 'lembur': 'lembur', 'kendaraan-ulp': 'alat_kendaraan' }[id]
         return ['read', 'edit', 'verify'].includes(customMenuAccess?.[menu] ?? 'none')
       })
@@ -266,7 +268,8 @@ export default function SLAPelayananTeknikPage({
   const isCustomK3 = customRoleCode === 'CUSTOM_K3' && customScopeLevel === 'ULP'
   const isCustomCoordinatorUlp = customRoleCode === 'CUSTOM_KOORDINATOR_ULP' && customScopeLevel === 'ULP'
   const isCustomCoordinatorArea = customRoleCode === 'CUSTOM_KOORDINATOR_AREA' && customScopeLevel === 'UP3'
-  const canViewBbm = isSuperAdmin || isAdminUp3 || isAdminUlp || isCustomCoordinatorArea
+  const canViewCustomBbm = isCustomCoordinatorArea || (isCustomCoordinatorUlp && customCanRead('bbm'))
+  const canViewBbm = isSuperAdmin || isAdminUp3 || isAdminUlp || canViewCustomBbm
   const canViewToolIssues = isCustomK3 || isCustomCoordinatorUlp || isCustomCoordinatorArea
   const customCanEdit = (menu) => customMenuLevel(menu) === 'edit'
   const canMutateLembur = isSuperAdmin || (isAdminUlp && role === 'ulp') || isAdminUp3 || (isCustomRole && customCanEdit('lembur'))
@@ -728,7 +731,7 @@ export default function SLAPelayananTeknikPage({
   }, [selectedVersion?.id, orgMap?.contractUuid, orgMap?.up3Uuid, periodMonth, up3Id, isUp3View, effectiveUnitId, slaReloadToken])
   const authorizedModules = pelayananTeknikModules.filter((module) => {
     if (isCustomRole) {
-      if (module.id === 'laporan-bbm') return isCustomCoordinatorArea
+      if (module.id === 'laporan-bbm') return canViewCustomBbm
       const menuKey = {
         sla: 'sla',
         'variable-cost': 'variable_cost',
@@ -758,7 +761,7 @@ export default function SLAPelayananTeknikPage({
   const primaryModuleIds = ['sla', 'variable-cost', 'lembur', 'kendaraan-ulp', 'laporan-bbm']
   const isCustomMenuVisible = (id) => {
     if (!isCustomRole) return true
-    if (id === 'laporan-bbm') return isCustomCoordinatorArea
+    if (id === 'laporan-bbm') return canViewCustomBbm
     const menu = { sla: 'sla', 'variable-cost': 'variable_cost', lembur: 'lembur', 'kendaraan-ulp': 'alat_kendaraan' }[id]
     return Boolean(menu && customCanRead(menu))
   }
@@ -1523,9 +1526,11 @@ export default function SLAPelayananTeknikPage({
           : <BbmReport
               key={`${orgMap.contractUuid}:${orgMap.up3Uuid}:${viewAsRoleCode || 'actual'}:${periodMonth}:${isAdminUlp ? selectedUnitUuid : 'all'}`}
               contractId={orgMap.contractUuid} up3Id={orgMap.up3Uuid} units={orgMap.units}
-               ownUlpId={isAdminUlp ? (adminUlpAccess?.operational_unit_id || selectedUnitUuid) : null}
+               ownUlpId={isAdminUlp
+                 ? (adminUlpAccess?.operational_unit_id || selectedUnitUuid)
+                 : isCustomCoordinatorUlp ? selectedUnitUuid : null}
                canWrite={isAdminUlp} previewActive={previewActive} initialMonth={periodMonth}
-               canViewVehicleManagement={isCustomCoordinatorArea}
+               canViewVehicleManagement={isCustomCoordinatorArea || isCustomCoordinatorUlp}
               onMonthChange={(month) => {
                 const label = periodLabelFromMonth(`${month}-01`)
                 if (label) setPeriod(label)

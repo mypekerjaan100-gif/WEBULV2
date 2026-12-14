@@ -2904,7 +2904,7 @@ export default function SLALembur({
           )}
 
           {isExactAdminUp3 && canMutate && <Alert tone="info" className="lembur-readonly-notice">Anda dapat mengajukan lembur untuk pegawai yang bertugas di kantor UP3. Pegawai ULP tetap diajukan Admin ULP masing-masing; lembur kantor UP3 disetujui atau ditolak Super Admin, sedangkan lembur ULP tetap dapat Anda proses di Detail berstatus Diajukan.</Alert>}
-          {!canMutate && !isManagement && <Alert tone="info" className="lembur-readonly-notice">Monitoring read-only · Rekap Lembur dalam scope UP3. Input dan approval tidak tersedia.</Alert>}
+          {!canMutate && !isManagement && <Alert tone="info" className="lembur-readonly-notice">Monitoring read-only · Rekap Lembur dalam scope {unitId ? 'ULP' : 'UP3'}. Input dan approval tidak tersedia.</Alert>}
           {isUlManagement && <Alert tone="info" className="lembur-readonly-notice">Unit Layanan Singkawang · 6 ULP · monitoring read-only. Total Rp, Tarif/Jam, dan rincian 1.5x/2x tersedia di Detail.</Alert>}
           {isUpManagement && <Alert tone="info" className="lembur-readonly-notice">Unit Pelaksana Kalimantan 1 · 1 Unit Layanan terhubung (Singkawang) · monitoring read-only.</Alert>}
           {isManagement && !records.length && !loading && !loadError && (
