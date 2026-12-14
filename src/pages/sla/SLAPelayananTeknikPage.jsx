@@ -183,7 +183,8 @@ export default function SLAPelayananTeknikPage({
 }) {
   const [moduleId, setModuleId] = useState(() => {
     if (customMenuAccess) {
-      const allowed = ['sla', 'variable-cost', 'lembur', 'kendaraan-ulp'].filter((id) => {
+      const allowed = ['sla', 'variable-cost', 'lembur', 'kendaraan-ulp', 'laporan-bbm'].filter((id) => {
+        if (id === 'laporan-bbm') return customRoleCode === 'CUSTOM_KOORDINATOR_AREA'
         const menu = { 'sla': 'sla', 'variable-cost': 'variable_cost', 'lembur': 'lembur', 'kendaraan-ulp': 'alat_kendaraan' }[id]
         return ['read', 'edit', 'verify'].includes(customMenuAccess?.[menu] ?? 'none')
       })
@@ -264,6 +265,8 @@ export default function SLAPelayananTeknikPage({
   const isCustomUp3 = Boolean(customMenuAccess) && customScopeLevel === 'UP3'
   const isCustomK3 = customRoleCode === 'CUSTOM_K3' && customScopeLevel === 'ULP'
   const isCustomCoordinatorUlp = customRoleCode === 'CUSTOM_KOORDINATOR_ULP' && customScopeLevel === 'ULP'
+  const isCustomCoordinatorArea = customRoleCode === 'CUSTOM_KOORDINATOR_AREA' && customScopeLevel === 'UP3'
+  const canViewBbm = isSuperAdmin || isAdminUp3 || isAdminUlp || isCustomCoordinatorArea
   const canViewToolIssues = isCustomK3 || isCustomCoordinatorUlp
   const customCanEdit = (menu) => customMenuLevel(menu) === 'edit'
   const canViewVehicles = isSuperAdmin || isAdminUp3 || isAdminUlp || isManagement || customCanRead('alat_kendaraan')
@@ -724,6 +727,7 @@ export default function SLAPelayananTeknikPage({
   }, [selectedVersion?.id, orgMap?.contractUuid, orgMap?.up3Uuid, periodMonth, up3Id, isUp3View, effectiveUnitId, slaReloadToken])
   const authorizedModules = pelayananTeknikModules.filter((module) => {
     if (isCustomRole) {
+      if (module.id === 'laporan-bbm') return isCustomCoordinatorArea
       const menuKey = {
         sla: 'sla',
         'variable-cost': 'variable_cost',
@@ -733,7 +737,7 @@ export default function SLAPelayananTeknikPage({
       return Boolean(menuKey && customCanRead(menuKey))
     }
     if (module.id === 'kendaraan-ulp') return canViewVehicles
-    if (module.id === 'laporan-bbm') return isSuperAdmin || isAdminUp3 || isAdminUlp
+    if (module.id === 'laporan-bbm') return canViewBbm
     return (
       !module.adminOnly ||
       canViewAdminUp3Modules ||
@@ -753,6 +757,7 @@ export default function SLAPelayananTeknikPage({
   const primaryModuleIds = ['sla', 'variable-cost', 'lembur', 'kendaraan-ulp', 'laporan-bbm']
   const isCustomMenuVisible = (id) => {
     if (!isCustomRole) return true
+    if (id === 'laporan-bbm') return isCustomCoordinatorArea
     const menu = { sla: 'sla', 'variable-cost': 'variable_cost', lembur: 'lembur', 'kendaraan-ulp': 'alat_kendaraan' }[id]
     return Boolean(menu && customCanRead(menu))
   }
@@ -1511,12 +1516,13 @@ export default function SLAPelayananTeknikPage({
       ) : moduleId === 'laporan-bbm' ? (
         orgMapStatus === 'loading' ? <StatePanel state="loading" title="Memuat laporan BBM" />
           : !orgMap || orgMapStatus === 'error' ? <StatePanel state="error" title="Data organisasi belum tersedia">{orgMapError}</StatePanel>
-          : !(isSuperAdmin || isAdminUp3 || isAdminUlp) || isCustomRole ? <StatePanel state="empty" title="Tidak memiliki akses Laporan BBM" />
+          : !canViewBbm ? <StatePanel state="empty" title="Tidak memiliki akses Laporan BBM" />
           : <BbmReport
               key={`${orgMap.contractUuid}:${orgMap.up3Uuid}:${viewAsRoleCode || 'actual'}:${periodMonth}:${isAdminUlp ? selectedUnitUuid : 'all'}`}
               contractId={orgMap.contractUuid} up3Id={orgMap.up3Uuid} units={orgMap.units}
-              ownUlpId={isAdminUlp ? (adminUlpAccess?.operational_unit_id || selectedUnitUuid) : null}
-              canWrite={isAdminUlp} previewActive={previewActive} initialMonth={periodMonth}
+               ownUlpId={isAdminUlp ? (adminUlpAccess?.operational_unit_id || selectedUnitUuid) : null}
+               canWrite={isAdminUlp} previewActive={previewActive} initialMonth={periodMonth}
+               canViewVehicleManagement={isCustomCoordinatorArea}
               onMonthChange={(month) => {
                 const label = periodLabelFromMonth(`${month}-01`)
                 if (label) setPeriod(label)

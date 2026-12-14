@@ -55,7 +55,7 @@ const initialZoom = () => {
   return 100
 }
 
-export default function BbmReport({ contractId, up3Id, units, ownUlpId, canWrite = false, previewActive = false, initialMonth, onMonthChange, onEditorStateChange }) {
+export default function BbmReport({ contractId, up3Id, units, ownUlpId, canWrite = false, canViewVehicleManagement = false, previewActive = false, initialMonth, onMonthChange, onEditorStateChange }) {
   const [month, setMonth] = useState(initialMonth.slice(0, 7))
   const [tab, setTab] = useState('daily')
   const [ulp, setUlp] = useState(ownUlpId || '')
@@ -97,6 +97,7 @@ export default function BbmReport({ contractId, up3Id, units, ownUlpId, canWrite
   const vehicle = vehicles.find((v) => v.id === vehicleId)
   const ulpName = units.find((u) => u.uuid === (vehicle?.ulp_id || ulp))?.displayName || 'ULP'
   const selectedVehicles = vehicles.filter((v) => !ulp || v.ulp_id === ulp)
+  const firstUlpId = units.find((unit) => unit.type === 'ULP')?.uuid || ''
   const editable = canWrite && !previewActive && sheet?.can_write && !busy && !loading
   const calculated = calculateBbm(month, rows, initial, sheet?.previous)
   const periodLabel = labelDate(`${month}-01`, { month: 'long', year: 'numeric' })
@@ -563,10 +564,13 @@ export default function BbmReport({ contractId, up3Id, units, ownUlpId, canWrite
     }}>
       <button type="button" role="tab" id="bbm-tab-daily" aria-controls="bbm-panel-daily" aria-selected={tab === 'daily'} onClick={() => setTab('daily')}>Lembar Harian</button>
       <button type="button" role="tab" id="bbm-tab-summary" aria-controls="bbm-panel-summary" aria-selected={tab === 'summary'} disabled={busy} onClick={() => setTab('summary')}>Ringkasan Semua Unit</button>
-      {canWrite && ownUlpId && !previewActive && <button type="button" role="tab" id="bbm-tab-vehicles" aria-controls="bbm-panel-vehicles" aria-selected={tab === 'vehicles'} disabled={busy || dirty} onClick={() => setTab('vehicles')}>Kelola Kendaraan BBM</button>}
+      {((canWrite && ownUlpId && !previewActive) || canViewVehicleManagement) && <button type="button" role="tab" id="bbm-tab-vehicles" aria-controls="bbm-panel-vehicles" aria-selected={tab === 'vehicles'} disabled={busy || dirty} onClick={() => { if (!ulp) setUlp(firstUlpId); setTab('vehicles') }}>{canViewVehicleManagement && !canWrite ? 'Kendaraan BBM' : 'Kelola Kendaraan BBM'}</button>}
     </div>
     {tab === 'summary' && <div role="tabpanel" id="bbm-panel-summary" aria-labelledby="bbm-tab-summary"><BbmSummary contractId={contractId} up3Id={up3Id} units={units} ownUlpId={ownUlpId} initialMonth={month} dirty={dirty} onOpen={(id, period) => guardUnsaved(() => { setUlp(ownUlpId || ''); setMonth(period); setVehicleId(id); setTab('daily') })} /></div>}
-    {tab === 'vehicles' && canWrite && ownUlpId && !previewActive && <div role="tabpanel" id="bbm-panel-vehicles" aria-labelledby="bbm-tab-vehicles"><BbmVehicleManager contractId={contractId} up3Id={up3Id} ulpId={ownUlpId} initialMonth={month} onChanged={() => { setVehicleId(''); setReload((value) => value + 1) }} /></div>}
+    {tab === 'vehicles' && ((canWrite && ownUlpId && !previewActive) || canViewVehicleManagement) && <div role="tabpanel" id="bbm-panel-vehicles" aria-labelledby="bbm-tab-vehicles">
+      {canViewVehicleManagement && !canWrite && <div className="bbm-toolbar"><label>ULP <BbmSelect ariaLabel="ULP daftar kendaraan BBM" value={ulp} onChange={setUlp} searchable options={units.filter((unit) => unit.type === 'ULP').map((unit) => ({ value: unit.uuid, label: unit.displayName }))} /></label></div>}
+      {ulp && <BbmVehicleManager contractId={contractId} up3Id={up3Id} ulpId={ownUlpId || ulp} initialMonth={month} readOnly={canViewVehicleManagement && !canWrite} onChanged={() => { setVehicleId(''); setReload((value) => value + 1) }} />}
+    </div>}
     <div role="tabpanel" id="bbm-panel-daily" aria-labelledby="bbm-tab-daily" hidden={tab !== 'daily'}>
     <div className="bbm-toolbar">
       <div><Icon name="fuel" /><strong>Laporan BBM</strong><span className="bbm-mode">{canWrite && !previewActive ? 'Lembar kerja harian' : 'Hanya lihat'}</span></div>

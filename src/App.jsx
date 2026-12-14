@@ -122,6 +122,8 @@ export default function App() {
   const customMenuAccess = previewCustomRole
     ? (previewCustomRole.menuAccess ?? {})
     : customContractAccess?.menu_access ?? null
+  const customRoleCode = previewCustomRole?.code ?? customContractAccess?.role ?? null
+  const isCustomCoordinatorArea = customRoleCode === 'CUSTOM_KOORDINATOR_AREA'
   const customCanView = (menu) => ['read', 'edit', 'verify'].includes(customMenuAccess?.[menu] ?? 'none')
   const canViewVehicles = effectiveIsSuperAdmin || hasAdminUp3Scope || hasAdminUlpScope || isManagementUserRaw || customCanView('alat_kendaraan')
   const slaPrimaryModules = useMemo(
@@ -132,6 +134,7 @@ export default function App() {
           'variable-cost': customCanView('variable_cost'),
           lembur: customCanView('lembur'),
           'kendaraan-ulp': customCanView('alat_kendaraan'),
+          'laporan-bbm': isCustomCoordinatorArea,
         }
         return pelayananTeknikModules.filter((module) => SLA_PRIMARY_MODULE_IDS.includes(module.id) && allowed[module.id])
       }
@@ -141,7 +144,7 @@ export default function App() {
           && (module.id !== 'laporan-bbm' || effectiveIsSuperAdmin || hasAdminUp3Scope || hasAdminUlpScope),
       )
     },
-    [canViewVehicles, customMenuAccess, effectiveIsSuperAdmin, hasAdminUp3Scope, hasAdminUlpScope],
+    [canViewVehicles, customMenuAccess, effectiveIsSuperAdmin, hasAdminUp3Scope, hasAdminUlpScope, isCustomCoordinatorArea],
   )
   const slaConfigurationModules = useMemo(() => {
     if (customMenuAccess) return []
@@ -739,7 +742,7 @@ export default function App() {
               routeRequest={slaRouteRequest}
               customMenuAccess={customMenuAccess}
               customScopeLevel={previewCustomRole?.scopeLevel ?? customContractAccess?.role_level}
-              customRoleCode={previewCustomRole?.code ?? customContractAccess?.role ?? null}
+              customRoleCode={customRoleCode}
               viewAsRoleCode={previewActive ? viewAsRoleCode : null}
               viewAsLabel={previewLabel}
               onRouteChange={({ module, periode }) => {

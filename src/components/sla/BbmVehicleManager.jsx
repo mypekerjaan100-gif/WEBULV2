@@ -15,7 +15,7 @@ const monthText = (value) => value
   : '—'
 const locationText = (row) => row.location_type === 'KANTOR_JAGA' ? `KJ ${row.location_name}` : row.location_name || '—'
 
-export default function BbmVehicleManager({ contractId, up3Id, ulpId, initialMonth, onChanged }) {
+export default function BbmVehicleManager({ contractId, up3Id, ulpId, initialMonth, readOnly = false, onChanged }) {
   const [data, setData] = useState({ vehicles: [], templates: [], locations: [] })
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -92,17 +92,17 @@ export default function BbmVehicleManager({ contractId, up3Id, ulpId, initialMon
   return <section className="bbm-vehicle-manager" aria-label="Kelola kendaraan BBM">
     <div className="bbm-manager-head">
       <div>
-        <h3>Kelola Kendaraan BBM</h3>
-        <p>Jenis dan penugasan berasal dari master Alat & Kendaraan. Penempatan di sini hanya berlaku untuk laporan BBM.</p>
+        <h3>{readOnly ? 'Kendaraan BBM' : 'Kelola Kendaraan BBM'}</h3>
+        <p>{readOnly ? 'Daftar penempatan kendaraan untuk laporan BBM. Akses ini hanya lihat.' : 'Jenis dan penugasan berasal dari master Alat & Kendaraan. Penempatan di sini hanya berlaku untuk laporan BBM.'}</p>
       </div>
       <div>
         <button type="button" disabled={busy || loading} onClick={() => setReload((value) => value + 1)}><Icon name="refresh-cw" size={15} /> Muat ulang</button>
-        <button type="button" className="bbm-manager-primary" disabled={busy || loading || !templateOptions.length} onClick={() => { setForm(emptyForm(initialMonth)); setEditing(null); setEnding(null); setError(''); setMessage('') }}><Icon name="plus" size={15} /> Tambah kendaraan</button>
+        {!readOnly && <button type="button" className="bbm-manager-primary" disabled={busy || loading || !templateOptions.length} onClick={() => { setForm(emptyForm(initialMonth)); setEditing(null); setEnding(null); setError(''); setMessage('') }}><Icon name="plus" size={15} /> Tambah kendaraan</button>}
       </div>
     </div>
     {error && <p className="bbm-error" role="alert">{error}</p>}
     {message && <p className="bbm-success" role="status">{message}</p>}
-    {form && <div className="bbm-manager-form">
+    {!readOnly && form && <div className="bbm-manager-form">
       <h4>Tambah Kendaraan BBM</h4>
       <div className="bbm-manager-fields">
         <label>Jenis & penugasan<BbmSelect ariaLabel="Jenis dan penugasan kendaraan BBM" value={form.templateId} searchable placeholder="Pilih dari master" options={templateOptions} disabled={busy} onChange={(templateId) => setForm((old) => ({ ...old, templateId }))} /></label>
@@ -112,7 +112,7 @@ export default function BbmVehicleManager({ contractId, up3Id, ulpId, initialMon
       </div>
       <div className="bbm-manager-actions"><button type="button" disabled={busy} onClick={() => setForm(null)}>Batal</button><button type="button" className="bbm-manager-primary" disabled={busy} onClick={submitNew}>{busy ? 'Menyimpan…' : 'Simpan kendaraan'}</button></div>
     </div>}
-    {editing && <div className="bbm-manager-form">
+    {!readOnly && editing && <div className="bbm-manager-form">
       <h4>Perbarui {editing.label}</h4>
       <div className="bbm-manager-fields">
         <label>Lokasi<BbmSelect ariaLabel="Ubah lokasi kendaraan BBM" value={editing.locationId || ''} searchable options={locationOptions} disabled={busy} onChange={(locationId) => setEditing((old) => ({ ...old, locationId }))} /></label>
@@ -121,7 +121,7 @@ export default function BbmVehicleManager({ contractId, up3Id, ulpId, initialMon
       <p>Jenis dan penugasan tetap mengikuti template saat kendaraan dibuat. Akhiri lalu tambah penempatan baru bila jenisnya berubah.</p>
       <div className="bbm-manager-actions"><button type="button" disabled={busy} onClick={() => setEditing(null)}>Batal</button><button type="button" className="bbm-manager-primary" disabled={busy} onClick={submitEdit}>{busy ? 'Menyimpan…' : 'Simpan perubahan'}</button></div>
     </div>}
-    {ending && <div className="bbm-manager-form">
+    {!readOnly && ending && <div className="bbm-manager-form">
       <h4>Akhiri Penempatan {ending.plate_display}</h4>
       <p>Laporan sebelum bulan akhir tetap tersedia. Bulan yang sudah memiliki laporan tidak dapat dilewati.</p>
       <label className="bbm-manager-end-month">Berlaku sampai sebelum bulan<BbmMonthPicker ariaLabel="Bulan akhir kendaraan BBM" value={ending.endMonth} min={nextMonth(ending.effective_month.slice(0, 7))} disabled={busy} onChange={(endMonth) => setEnding((old) => ({ ...old, endMonth }))} /></label>
@@ -129,7 +129,7 @@ export default function BbmVehicleManager({ contractId, up3Id, ulpId, initialMon
     </div>}
     {loading ? <p role="status">Memuat kendaraan BBM…</p> : !(data.vehicles || []).length ? <p className="bbm-manager-empty">Belum ada kendaraan BBM untuk ULP ini.</p> : <div className="bbm-manager-table-wrap">
       <table className="bbm-manager-table">
-        <thead><tr><th>Nopol</th><th>Jenis & Penugasan</th><th>Lokasi</th><th>Masa Berlaku</th><th>Status</th><th>Aksi</th></tr></thead>
+        <thead><tr><th>Nopol</th><th>Jenis & Penugasan</th><th>Lokasi</th><th>Masa Berlaku</th><th>Status</th>{!readOnly && <th>Aksi</th>}</tr></thead>
         <tbody>{data.vehicles.map((row) => {
           const active = !row.end_month
           return <tr key={row.id}>
@@ -138,10 +138,10 @@ export default function BbmVehicleManager({ contractId, up3Id, ulpId, initialMon
             <td>{locationText(row)}</td>
             <td>{monthText(row.effective_month)} — {row.end_month ? monthText(row.end_month) : 'seterusnya'}</td>
             <td><span className={`bbm-manager-status ${active ? 'is-active' : ''}`}>{active ? 'Aktif' : 'Berakhir'}</span></td>
-            <td><div className="bbm-manager-row-actions">
+            {!readOnly && <td><div className="bbm-manager-row-actions">
               <button type="button" disabled={busy || !active} onClick={() => { setEditing({ ...row, plate: row.plate_display || '', locationId: row.location_id || '' }); setForm(null); setEnding(null); setError('') }}>Ubah</button>
               <button type="button" disabled={busy || !active} onClick={() => { setEnding({ ...row, endMonth: nextMonth(initialMonth < row.effective_month.slice(0, 7) ? row.effective_month.slice(0, 7) : initialMonth) }); setForm(null); setEditing(null); setError('') }}>Akhiri</button>
-            </div></td>
+            </div></td>}
           </tr>
         })}</tbody>
       </table>
