@@ -305,8 +305,8 @@ try {
     const input = el.querySelector('input')
     const label = el.querySelector('.bbm-nominal > span')
     const gap = input.getBoundingClientRect().left - label.getBoundingClientRect().right
-    return gap >= 0 && gap <= 5
-  }), true, 'Prefix Rp harus berdekatan dengan nominal')
+    return gap >= 0 && gap <= 5 && input.getBoundingClientRect().width <= 55
+  }), true, 'Prefix Rp dan teks nominal harus berdekatan')
   const nominalRowHeight = (await actionRow.boundingBox()).height
   assert(nominalRowHeight <= actionBox.height + 1, 'Mode Per Nominal tidak boleh menambah tinggi baris')
   await priceField.fill('13000')

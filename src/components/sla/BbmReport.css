@@ -53,8 +53,8 @@
 .bbm-purchase-kind{display:grid;grid-template-columns:1fr 1.15fr;min-width:0}
 .bbm-purchase-kind .bbm-cs-trigger.is-compact:first-child{border-right:1px solid #d4e0e4}
 .bbm-calculated-liter{display:flex;align-items:center;justify-content:flex-end;box-sizing:border-box;height:31px;padding:0 6px;text-align:right;color:#52616a;font-variant-numeric:tabular-nums;background:#f0f3f5}
-.bbm-amount>.bbm-nominal{height:31px;min-height:0;padding:0 6px;gap:3px}
-.bbm-amount>.bbm-nominal input{height:30px;padding:0;text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+.bbm-amount>.bbm-nominal{justify-content:flex-end;height:31px;min-height:0;padding:0 6px;gap:3px}
+.bbm-amount>.bbm-nominal input{flex:0 1 auto;width:var(--bbm-nominal-width,1ch);max-width:calc(100% - 22px);height:30px;padding:0;text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
 .bbm-future{color:#9aa8b0;background:#fafbfc}
 .bbm-today td:first-child{box-shadow:inset 3px 0 #198873;font-weight:bold}
 .bbm-odo{display:flex;align-items:center;gap:1px}
