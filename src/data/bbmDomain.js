@@ -17,7 +17,15 @@ export function bbmPlaceOptions(current) {
 export const bbmToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Pontianak', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
 export const bbmNumber = (value, digits = 2) => value == null || value === '' ? '—' : Number(value).toLocaleString('id-ID', { maximumFractionDigits: digits })
 export const bbmRupiah = (value, digits = 2) => value == null || value === '' ? '—' : `Rp ${bbmNumber(value, digits)}`
-export const purchaseTotal = (p) => Math.round(Number(p.liters || 0) * Number(p.price || 0) * 100) / 100
+export const nominalLiters = (amount, price) => {
+  const total = Number(amount)
+  const unitPrice = Number(price)
+  if (!Number.isFinite(total) || !Number.isFinite(unitPrice) || total <= 0 || unitPrice <= 0) return null
+  return Math.round((total / unitPrice) * 1000) / 1000
+}
+export const purchaseTotal = (p) => p?.input_mode === 'nominal'
+  ? Math.round(Number(p.amount || 0) * 100) / 100
+  : Math.round(Number(p?.liters || 0) * Number(p?.price || 0) * 100) / 100
 export const bbmLocationLabel = (vehicle) => {
   if (!vehicle?.location_name) return ''
   return vehicle.location_type === 'KANTOR_JAGA' ? `KJ ${vehicle.location_name}` : vehicle.location_name
@@ -78,7 +86,14 @@ export function validateBbm(rows, initial, previous, today = bbmToday()) {
     if (row.end === '' || row.end == null || !Number.isFinite(end) || end < prior || end >= 100000000 || Number(end.toFixed(1)) !== end) throw new Error(`Tanggal ${row.date}: stand akhir tidak valid atau lebih kecil dari stand sebelumnya.`)
     if (!row.photo) throw new Error(`Tanggal ${row.date}: foto odometer wajib.`)
     for (const p of row.purchases || []) {
-      if (!BBM_TYPES.includes(p.fuel) || !Number.isFinite(Number(p.liters)) || Number(p.liters) <= 0 || Number(p.liters) > 10000 || !Number.isFinite(Number(p.price)) || Number(p.price) <= 0 || Number(p.price) > 1000000) throw new Error(`Tanggal ${row.date}: lengkapi jenis BBM, liter, dan harga per liter.`)
+      const mode = p.input_mode || 'liter'
+      const calculatedLiters = mode === 'nominal' ? nominalLiters(p.amount, p.price) : Number(p.liters)
+      if (!['liter', 'nominal'].includes(mode)
+        || !BBM_TYPES.includes(p.fuel)
+        || !Number.isFinite(calculatedLiters) || calculatedLiters <= 0 || calculatedLiters > 10000
+        || !Number.isFinite(Number(p.price)) || Number(p.price) <= 0 || Number(p.price) > 1000000
+        || (mode === 'nominal' && (!Number.isFinite(Number(p.amount)) || Number(p.amount) <= 0 || Number(p.amount) > 1000000000))
+      ) throw new Error(`Tanggal ${row.date}: lengkapi jenis BBM, ${mode === 'nominal' ? 'nominal' : 'liter'}, dan harga per liter.`)
       if (!p.photo) throw new Error(`Tanggal ${row.date}: foto struk wajib.`)
     }
     prior = end

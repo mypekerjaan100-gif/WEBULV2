@@ -65,7 +65,7 @@ export function buildBbmWorkbook(XLSX, { month, periodLabel, ulpName, vehicle, c
         first ? (day.row?.photo ? 'Ada' : 'Belum ada') : '',
         purchase ? number(purchase.liters) : null,
         purchase ? number(purchase.price) : null,
-        purchase ? text(purchase.fuel) : DASH,
+        purchase ? `${text(purchase.fuel)}${purchase.input_mode === 'nominal' ? ' (Per Nominal)' : ''}` : DASH,
         purchase ? text(purchase.place) : DASH,
         purchase ? (purchase.photo ? 'Ada' : 'Belum ada') : DASH,
         purchase ? purchaseTotal(purchase) : null,
@@ -155,7 +155,7 @@ export function buildBbmWorkbook(XLSX, { month, periodLabel, ulpName, vehicle, c
         : index === dailyGroupRow || index === dailyHeaderRow || index === samplingHeader ? 30
           : index >= samplingHeader + 1 && index <= samplingHeader + 3 ? 34
             : index >= noteRow && index <= noteRow + 2 ? 30
-              : index >= dailyStartRow && index < totalStart ? 23
+              : index >= dailyStartRow && index < totalStart ? 30
                 : 21,
   }))
   ws['!margins'] = { left: 0.3, right: 0.3, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 }

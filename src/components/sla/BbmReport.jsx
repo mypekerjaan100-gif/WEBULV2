@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import Icon from '../Icon.jsx'
 import { Button, ConfirmationDialog, Modal } from '../ui/Primitives.jsx'
-import { BBM_SAMPLING_CHECKS, BBM_SAMPLING_NOTES, BBM_SAMPLING_RESULTS, BBM_TYPES, bbmToday, bbmReportDate, bbmNumber as fmt, bbmPlaceOptions, bbmRupiah, bbmVehicleLabel, calculateBbm, validateBbm, purchaseTotal } from '../../data/bbmDomain.js'
+import { BBM_SAMPLING_CHECKS, BBM_SAMPLING_NOTES, BBM_SAMPLING_RESULTS, BBM_TYPES, bbmToday, bbmReportDate, bbmNumber as fmt, bbmPlaceOptions, bbmRupiah, bbmVehicleLabel, calculateBbm, validateBbm, purchaseTotal, nominalLiters } from '../../data/bbmDomain.js'
 import { listBbmVehicles, getBbmSheet, saveBbmSheet, uploadBbmPhoto, getBbmPhoto } from '../../data/bbmRepository.js'
 import { getAiPublicStatus, validateBbmOdometer } from '../../data/aiRepository.js'
 import { aiCheckMeta, describeAiFailure } from '../../data/aiValidation.js'
@@ -24,7 +24,11 @@ const labelDate = (date, options) => {
   const parsed = new Date(`${date}T12:00:00`)
   return Number.isNaN(parsed.getTime()) ? '—' : new Intl.DateTimeFormat('id-ID', options).format(parsed)
 }
-const emptyPurchase = () => ({ fuel: '', liters: '', price: '', place: '', photo: '' })
+const emptyPurchase = () => ({ input_mode: 'liter', fuel: '', liters: '', price: '', amount: '', place: '', photo: '' })
+const PURCHASE_MODES = [
+  { value: 'liter', label: 'Per Liter' },
+  { value: 'nominal', label: 'Per Nominal' },
+]
 const ZOOM_LEVELS = [70, 80, 90, 100, 110]
 const ZOOM_STORAGE_KEY = 'bbm-table-zoom'
 const readStoredZoom = () => {
@@ -386,7 +390,17 @@ export default function BbmReport({ contractId, up3Id, units, ownUlpId, canWrite
   }
   const updatePurchase = (date, index, changes) => {
     const purchases = [...(rowsRef.current.find((r) => r.date === date)?.purchases || [])]
-    purchases[index] = { ...purchases[index], ...changes }
+    const current = purchases[index] || emptyPurchase()
+    const next = { ...current, ...changes }
+    if ((next.input_mode || 'liter') === 'nominal') {
+      if (changes.input_mode === 'nominal' && (next.amount === '' || next.amount == null)) {
+        const currentTotal = purchaseTotal(current)
+        next.amount = currentTotal > 0 ? String(currentTotal) : ''
+      }
+      const liters = nominalLiters(next.amount, next.price)
+      next.liters = liters == null ? '' : String(liters)
+    }
+    purchases[index] = next
     updateRow(date, { purchases })
   }
   const clearRow = (date) => {
@@ -594,7 +608,7 @@ export default function BbmReport({ contractId, up3Id, units, ownUlpId, canWrite
           <p className="bbm-intro">Pada hari ini, <input className="bbm-inline-date" type="date" aria-label="Tanggal berita acara" title={!details.report_date && autoReportDate ? 'Otomatis: seluruh odometer dan foto bulan ini sudah lengkap' : undefined} value={reportDate} disabled={!editable} onChange={(e) => updateDetails('report_date', e.target.value)} />, dilakukan verifikasi terhadap pemakaian dan biaya bahan bakar minyak (BBM) kendaraan operasional<br />Pelayanan Teknik (Yantek) {ulpName}, selama bulan <strong>{periodLabel.toUpperCase()}</strong>, dengan data sebagai berikut:</p>
           <table className="bbm-grid" onKeyDown={navigateCells}><colgroup>{[34,72,52,90,126,76,96,94,90,100,74,38,80,104,118].map((width, i) => <col key={i} style={{ width }} />)}</colgroup>
             <thead>
-              <tr><th rowSpan={3}>No</th><th rowSpan={3}><Icon name="calendar" size={14} /> Hari</th><th rowSpan={3}>Tgl</th><th colSpan={4}><Icon name="vehicle" size={16} /> {vehicle?.label}</th><th colSpan={2} rowSpan={2}><Icon name="fuel" size={16} /> Jenis BBM</th><th colSpan={2} rowSpan={2}>Pembelian *)</th><th rowSpan={3}>STN</th><th rowSpan={3}>Jml Vol</th><th rowSpan={3}>Harga Satuan Beli</th><th rowSpan={3}><Icon name="wallet" size={14} /> Jumlah Harga</th></tr>
+              <tr><th rowSpan={3}>No</th><th rowSpan={3}><Icon name="calendar" size={14} /> Hari</th><th rowSpan={3}>Tgl</th><th colSpan={4}><Icon name="vehicle" size={16} /> {vehicle?.label}</th><th colSpan={2} rowSpan={2}><Icon name="fuel" size={16} /> Jenis BBM / Mode</th><th colSpan={2} rowSpan={2}>Pembelian *)</th><th rowSpan={3}>STN</th><th rowSpan={3}>Jml Vol</th><th rowSpan={3}>Harga Satuan Beli</th><th rowSpan={3}><Icon name="wallet" size={14} /> Jumlah Harga / Nominal</th></tr>
               <tr><th colSpan={2}>{vehicle?.plate_display || 'NOPOL BELUM DIISI'}</th><th colSpan={2}>Jumlah</th></tr>
               <tr><th><Icon name="gauge" size={14} /> Stand Awal</th><th><Icon name="gauge" size={14} /> Stand Akhir / Foto</th><th>ltr</th><th>Harga / ltr</th><th colSpan={2}>Jenis</th><th>Tempat</th><th><Icon name="billing" size={14} /> Struk</th></tr>
             </thead>
@@ -608,13 +622,15 @@ export default function BbmReport({ contractId, up3Id, units, ownUlpId, canWrite
                     {sheet.revision === 0 && firstRecord ? <input aria-label={`Stand awal pertama ${day.date}`} type="number" step="0.1" min="0" value={initial} disabled={!editable || day.date > today} onChange={(e) => { setInitial(e.target.value); setDirty(true) }} /> : <>{day.showStart ? fmt(day.start, 1) : '—'}{day.gap ? ' !' : ''}</>}
                   </td>
                   <td rowSpan={ps.length} className="bbm-num"><div className="bbm-odo"><input aria-label={`Stand akhir ${day.date}`} type="number" step="0.1" min="0" value={r.end ?? ''} disabled={!editable || day.date > today} onChange={(e) => updateRow(day.date, { end: e.target.value })} onBlur={() => handleEndBlur(day.date)} />{photoCell(day.date, r.photo)}{aiStatusChip(day.date)}</div></td></>}
-                <td>{p ? <input aria-label={`Liter ${day.date} ${pi + 1}`} type="number" min="0" step="0.001" value={p.liters} disabled={!editable} onChange={(e) => updatePurchase(day.date, pi, { liters: e.target.value })} /> : '—'}</td>
+                <td>{p ? (p.input_mode === 'nominal'
+                  ? <output className="bbm-calculated-liter" aria-label={`Liter otomatis ${day.date} ${pi + 1}`}>{p.liters === '' ? '—' : fmt(p.liters, 3)}</output>
+                  : <input aria-label={`Liter ${day.date} ${pi + 1}`} type="number" min="0" step="0.001" value={p.liters} disabled={!editable} onChange={(e) => updatePurchase(day.date, pi, { liters: e.target.value })} />) : '—'}</td>
                 <td>{p ? <div className="bbm-money"><span aria-hidden="true">Rp</span><input aria-label={`Harga per liter ${day.date} ${pi + 1}`} type="number" min="0" step="0.01" value={p.price} disabled={!editable} onChange={(e) => updatePurchase(day.date, pi, { price: e.target.value })} /></div> : '—'}</td>
-                <td colSpan={2}>{p ? <BbmSelect compact ariaLabel={`Jenis BBM ${day.date} ${pi + 1}`} value={p.fuel} disabled={!editable} placeholder="Pilih BBM" options={BBM_TYPES.map((fuel) => ({ value: fuel, label: fuel }))} onChange={(fuel) => updatePurchase(day.date, pi, { fuel })} /> : '—'}</td>
+                <td colSpan={2}>{p ? <div className="bbm-purchase-kind"><BbmSelect compact ariaLabel={`Mode pengisian ${day.date} ${pi + 1}`} value={p.input_mode || 'liter'} disabled={!editable} options={PURCHASE_MODES} onChange={(input_mode) => updatePurchase(day.date, pi, { input_mode })} /><BbmSelect compact ariaLabel={`Jenis BBM ${day.date} ${pi + 1}`} value={p.fuel} disabled={!editable} placeholder="Pilih BBM" options={BBM_TYPES.map((fuel) => ({ value: fuel, label: fuel }))} onChange={(fuel) => updatePurchase(day.date, pi, { fuel })} /></div> : '—'}</td>
                 <td>{p ? <BbmSelect compact ariaLabel={`Tempat pembelian ${day.date} ${pi + 1}`} value={p.place || ''} disabled={!editable} placeholder="Pilih" options={bbmPlaceOptions(p.place)} onChange={(place) => updatePurchase(day.date, pi, { place })} /> : '—'}</td>
                 <td>{p ? photoCell(day.date, p.photo, pi) : '—'}</td>
                 <td className="bbm-auto">Ltr</td><td className="bbm-auto bbm-num">{p ? fmt(p.liters, 3) : '—'}</td><td className="bbm-auto bbm-num">{p ? bbmRupiah(p.price) : '—'}</td>
-                <td className="bbm-amount"><span>{p ? bbmRupiah(purchaseTotal(p)) : '—'}</span>{editable && day.date <= today && <span className="bbm-row-actions">
+                <td className="bbm-amount">{p?.input_mode === 'nominal' ? <div className="bbm-money bbm-nominal"><span aria-hidden="true">Rp</span><input aria-label={`Nominal pembelian ${day.date} ${pi + 1}`} type="number" min="0" step="0.01" value={p.amount ?? ''} disabled={!editable} onChange={(e) => updatePurchase(day.date, pi, { amount: e.target.value })} /></div> : <span>{p ? bbmRupiah(purchaseTotal(p)) : '—'}</span>}{editable && day.date <= today && <span className="bbm-row-actions">
                   {pi === ps.length - 1 && r.purchases.length < 10 && <button type="button" className="bbm-add" title="Tambah pembelian" aria-label={`Tambah pembelian ${day.date}`} onClick={() => updateRow(day.date, { purchases: [...r.purchases, emptyPurchase()] })}><Icon name="plus" size={13} /></button>}
                   {p && <button type="button" className="bbm-remove" title="Hapus pembelian" aria-label={`Hapus pembelian ${day.date} ${pi + 1}`} onClick={() => askConfirm({ title: 'Hapus pembelian?', description: `Pembelian ${pi + 1} pada ${labelDate(day.date, { day: 'numeric', month: 'long', year: 'numeric' })} akan dihapus dari laporan.`, confirmLabel: 'Hapus', cancelLabel: 'Batal', tone: 'danger', icon: 'alert-triangle', onConfirm: () => updateRow(day.date, { purchases: r.purchases.filter((_, i) => i !== pi) }) })}><Icon name="close" size={13} /></button>}
                 </span>}</td>
