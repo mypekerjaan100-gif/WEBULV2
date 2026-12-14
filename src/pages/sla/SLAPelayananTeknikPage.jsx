@@ -269,6 +269,7 @@ export default function SLAPelayananTeknikPage({
   const canViewBbm = isSuperAdmin || isAdminUp3 || isAdminUlp || isCustomCoordinatorArea
   const canViewToolIssues = isCustomK3 || isCustomCoordinatorUlp
   const customCanEdit = (menu) => customMenuLevel(menu) === 'edit'
+  const canMutateLembur = isSuperAdmin || (isAdminUlp && role === 'ulp') || isAdminUp3 || (isCustomRole && customCanEdit('lembur'))
   const canViewVehicles = isSuperAdmin || isAdminUp3 || isAdminUlp || isManagement || customCanRead('alat_kendaraan')
   const canMutateMasterLocations = isSuperAdmin
   const canReorderMasterLocations = isSuperAdmin || canManageUp3Operations
@@ -817,11 +818,13 @@ export default function SLAPelayananTeknikPage({
     if (!options.background) setLemburRecords([])
     try {
       // Kedaluwarsa draft tidak menghambat daftar; kegagalannya diabaikan.
-      expireInitialOvertimeDrafts({
-        contractId: orgMap.contractUuid,
-        up3Id: orgMap.up3Uuid,
-        unitId: lemburUnitUuid,
-      }).catch(() => {})
+      if (canMutateLembur) {
+        expireInitialOvertimeDrafts({
+          contractId: orgMap.contractUuid,
+          up3Id: orgMap.up3Uuid,
+          unitId: lemburUnitUuid,
+        }).catch(() => {})
+      }
       const [repRows, workRows] = await Promise.all([
         listOvertimeReplacements({
           contractId: orgMap.contractUuid,
@@ -850,7 +853,7 @@ export default function SLAPelayananTeknikPage({
     } finally {
       if (requestId === lemburRequestId.current) lemburRefreshInFlight.current = false
     }
-  }, [orgMap?.contractUuid, orgMap?.up3Uuid, role, lemburUnitUuid, lemburPeriodMonth])
+  }, [orgMap?.contractUuid, orgMap?.up3Uuid, role, lemburUnitUuid, lemburPeriodMonth, canMutateLembur])
 
   const refreshLemburAndApprovals = useCallback(async (options = {}) => {
     await refreshLembur(options)
@@ -1472,7 +1475,7 @@ export default function SLAPelayananTeknikPage({
             periods={slaPeriods.map(periodKeyFromLabel)}
             records={lemburRecords}
             dataReady={lemburLoadStatus === 'ready' && lemburLoadedPeriod === lemburPeriodMonth}
-            canMutate={isSuperAdmin || (isAdminUlp && role === 'ulp') || isAdminUp3 || (isCustomRole && customCanEdit('lembur'))}
+            canMutate={canMutateLembur}
             isExactAdminUp3={isAdminUp3}
             isAdminUp3={canManageUp3Operations}
             isSuperAdmin={isSuperAdmin}
