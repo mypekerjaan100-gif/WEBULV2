@@ -307,6 +307,11 @@ try {
     const gap = input.getBoundingClientRect().left - label.getBoundingClientRect().right
     return gap >= 0 && gap <= 5 && input.getBoundingClientRect().width <= 55
   }), true, 'Prefix Rp dan teks nominal harus berdekatan')
+  assert.equal(await nominalCell.evaluate((el) => {
+    const inputStyle = getComputedStyle(el.querySelector('input'))
+    const labelStyle = getComputedStyle(el.querySelector('.bbm-nominal > span'))
+    return inputStyle.fontSize === labelStyle.fontSize && inputStyle.fontWeight === labelStyle.fontWeight
+  }), true, 'Prefix Rp dan nominal harus memakai tipografi yang sama')
   const nominalRowHeight = (await actionRow.boundingBox()).height
   assert(nominalRowHeight <= actionBox.height + 1, 'Mode Per Nominal tidak boleh menambah tinggi baris')
   await priceField.fill('13000')
