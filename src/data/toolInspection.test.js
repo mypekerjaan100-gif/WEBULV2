@@ -30,6 +30,7 @@ const vehicleModal = read('../components/sla/VehicleInspectionModal.jsx')
 const vehicleResult = read('../components/sla/VehicleInspectionResultModal.jsx')
 const style = read('../styles/index.css')
 const evidenceLimit = read('../../supabase/migrations/20261214150000_tool_evidence_500kb_limit.sql')
+const evidenceValidatorLock = read('../../supabase/migrations/20261214151000_lock_tool_photo_validator.sql')
 
 // --- Fondasi data ---
 for (const table of ['ops_tool_assets', 'ops_tool_inspections', 'ops_tool_issues']) {
@@ -103,6 +104,7 @@ assert(evidence.includes('const TARGET_BYTES = 500 * 1024'), 'Kompresi bukti ala
 assert(evidence.includes('OUTPUT_DIMENSIONS') && evidence.includes('OUTPUT_QUALITIES'), 'Kompresi bukti alat harus bertahap')
 assert(evidenceLimit.includes('set file_size_limit = 512000'), 'Bucket bukti alat harus membatasi unggahan 500 KB')
 assert(evidenceLimit.includes('v_size > 512000'), 'RPC harus menolak bukti alat di atas 500 KB')
+assert(evidenceValidatorLock.includes('from public, anon, authenticated'), 'Validator foto internal tidak boleh menjadi endpoint publik')
 
 // --- UI rekap + inspeksi dalam satu baris alat ---
 assert(matrix.includes(' Kontrak</span>') && report.includes('Jumlah Baik + Rusak harus sama dengan jumlah kontrak'), 'Kolom jumlah kontrak hilang')
