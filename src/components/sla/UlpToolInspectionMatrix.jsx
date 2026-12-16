@@ -18,6 +18,7 @@ import {
 } from '../../data/ulpConditionDomain.js'
 import {
   assetPeriodCoverage,
+  assetPeriodEvidence,
   summarizeAssetCoverage,
 } from '../../data/toolInspectionCoverage.js'
 import {
@@ -74,19 +75,47 @@ function EvidenceGroup({ label, paths = [], emptyLabel = 'Belum ada bukti' }) {
   )
 }
 
-function UnitDetailCard({ asset, highlightedIssueId, canViewToolIssues = false }) {
+function UnitDetailCard({
+  asset,
+  highlightedIssueId,
+  canViewToolIssues = false,
+  coverage = null,
+  periodEvidence = null,
+  periodLabel = '',
+}) {
   const issue = canViewToolIssues ? asset.open_issue : null
   const status = assetStatus(issue ? asset : { ...asset, open_issue: null })
-  const handover = asset.handover
+  const handover = periodEvidence?.handover || asset.handover
   const age = issue ? issue.age_at_failure_months : asset.age_months
   const life = issue ? issue.standard_life_months : asset.useful_life_months
-  const lastCheckedAt = asset.latest_inspection?.inspected_at || handover?.resolved_at
-  const lastCheckedLabel = asset.latest_inspection ? 'Inspeksi terakhir' : handover ? 'Serah terima terakhir' : 'Inspeksi terakhir'
+  const periodInspection = periodEvidence?.inspection || null
+  const periodHandover = periodEvidence?.handover || null
+  const lastCheckedAt = periodInspection?.inspected_at || periodHandover?.resolved_at || asset.latest_inspection?.inspected_at || asset.handover?.resolved_at
+  const lastCheckedLabel = periodInspection
+    ? `Inspeksi ${periodLabel || 'periode ini'}`
+    : periodHandover
+      ? `Serah terima ${periodLabel || 'periode ini'}`
+      : asset.latest_inspection ? 'Inspeksi terakhir' : asset.handover ? 'Serah terima terakhir' : 'Inspeksi terakhir'
+  const inspectionPhotoPaths = periodEvidence?.inspectionPhotoPaths ?? []
+  const handoverPhotoPaths = periodEvidence?.handoverPhotoPaths ?? []
+  const inspectionEmptyLabel = periodInspection || coverage?.covered
+    ? 'Foto inspeksi tidak tersedia.'
+    : `Belum ada inspeksi pada ${periodLabel || 'periode ini'}.`
+  const handoverEmptyLabel = periodHandover
+    ? 'Belum ada bukti serah terima.'
+    : `Belum ada serah terima pada ${periodLabel || 'periode ini'}.`
   return (
     <article className={`tool-unit-card ${issue ? 'is-issue' : ''} ${issue && String(issue.id) === String(highlightedIssueId) ? 'is-highlighted' : ''}`}>
       <div className="tool-unit-card-head">
         <div>
-          <span className="tool-unit-card-kicker">Unit {asset.asset_sequence}</span>
+          <div className="tool-detail-unit-labels">
+            <span className="tool-unit-card-kicker">Unit {asset.asset_sequence}</span>
+            {coverage && periodLabel && (
+              <span className={`tool-period-chip ${coverage.covered ? 'is-done' : 'is-pending'}`}>
+                {coverage.covered ? 'Sudah diinspeksi' : 'Belum diinspeksi'} · {periodLabel}
+              </span>
+            )}
+          </div>
           <strong>Rincian masa pakai & bukti</strong>
         </div>
         <span className={`tool-badge tool-badge-${status.tone}`}>{status.label}</span>
@@ -111,8 +140,12 @@ function UnitDetailCard({ asset, highlightedIssueId, canViewToolIssues = false }
       </dl>
       <div className="tool-age-inspection-meta">
         <span><strong>{lastCheckedLabel}</strong> {lastCheckedAt ? formatDateTime(lastCheckedAt) : 'Belum ada inspeksi'}</span>
-        {asset.latest_inspection?.inspected_by_name && <span>Petugas: {asset.latest_inspection.inspected_by_name}</span>}
-        {!asset.latest_inspection && handover?.resolved_at && <span>Serah terima oleh {handover.resolved_by_name || 'petugas'}</span>}
+        {(periodInspection?.inspected_by_name || asset.latest_inspection?.inspected_by_name) && (
+          <span>Petugas: {periodInspection?.inspected_by_name || asset.latest_inspection?.inspected_by_name}</span>
+        )}
+        {!periodInspection && !asset.latest_inspection && (periodHandover || handover)?.resolved_at && (
+          <span>Serah terima oleh {(periodHandover || handover)?.resolved_by_name || 'petugas'}</span>
+        )}
       </div>
       {issue?.note && <span className="tool-unit-note">{issue.note}</span>}
       {issue?.damaged_before_life && <span className="tool-warning">Rusak sebelum masa pakai</span>}
@@ -124,14 +157,14 @@ function UnitDetailCard({ asset, highlightedIssueId, canViewToolIssues = false }
       {issue && <ToolIssueTimeline issue={issue} compact />}
       <div className="tool-evidence-groups">
         <EvidenceGroup
-          label="Bukti inspeksi/kerusakan"
-          paths={asset.latest_inspection?.photo_paths || []}
-          emptyLabel="Belum ada bukti inspeksi"
+          label={`Bukti inspeksi/kerusakan${periodLabel ? ` · ${periodLabel}` : ''}`}
+          paths={inspectionPhotoPaths}
+          emptyLabel={inspectionEmptyLabel}
         />
         <EvidenceGroup
-          label="Bukti serah terima"
-          paths={handover?.photo_paths || []}
-          emptyLabel={handover ? 'Belum ada bukti serah terima' : 'Belum ada serah terima'}
+          label={`Bukti serah terima${periodLabel ? ` · ${periodLabel}` : ''}`}
+          paths={handoverPhotoPaths}
+          emptyLabel={handoverEmptyLabel}
         />
       </div>
     </article>
@@ -141,6 +174,7 @@ function UnitDetailCard({ asset, highlightedIssueId, canViewToolIssues = false }
 function UnitInspectionCard({
   asset,
   coverage = null,
+  periodEvidence = null,
   periodLabel = '',
   canInspect = false,
   canResolveIssue = false,
@@ -187,6 +221,28 @@ function UnitInspectionCard({
           {asset.latest_inspection?.inspected_by_name && <span>oleh {asset.latest_inspection.inspected_by_name}</span>}
           {!asset.latest_inspection && asset.handover?.resolved_at && (
             <span>Serah terima oleh {asset.handover.resolved_by_name || 'petugas'}</span>
+          )}
+        </div>
+      )}
+      {coverage && (
+        <div className="tool-unit-inspection-evidence">
+          <span className="tool-evidence-caption">
+            <Icon name="camera" size={12} /> Foto inspeksi{periodLabel ? ` · ${periodLabel}` : ''}
+          </span>
+          {periodEvidence?.inspectionPhotoPaths?.length ? (
+            <EvidenceThumbs paths={periodEvidence.inspectionPhotoPaths} />
+          ) : (
+            <span className="tool-evidence-empty">
+              {coverage.covered ? 'Foto inspeksi tidak tersedia.' : `Belum ada inspeksi pada ${periodLabel || 'periode ini'}.`}
+            </span>
+          )}
+          {periodEvidence?.handoverPhotoPaths?.length > 0 && (
+            <div className="tool-unit-handover-evidence">
+              <span className="tool-evidence-caption">
+                <Icon name="camera" size={12} /> Bukti serah terima{periodLabel ? ` · ${periodLabel}` : ''}
+              </span>
+              <EvidenceThumbs paths={periodEvidence.handoverPhotoPaths} />
+            </div>
           )}
         </div>
       )}
@@ -296,6 +352,7 @@ function ToolDetailContent({
   const periodMonth = month || currentConditionMonth()
   const periodLabel = conditionMonthLabel(periodMonth)
   const coverageById = new Map(assets.map((asset) => [String(asset.id), assetPeriodCoverage(asset, periodMonth)]))
+  const evidenceById = new Map(assets.map((asset) => [String(asset.id), assetPeriodEvidence(asset, periodMonth)]))
   const presentAssets = assets.filter((asset) => coverageById.get(String(asset.id))?.present !== false)
   const coveredAssets = presentAssets.filter((asset) => coverageById.get(String(asset.id))?.covered)
   const uncheckedAssets = presentAssets.filter((asset) => !coverageById.get(String(asset.id))?.covered)
@@ -404,6 +461,7 @@ function ToolDetailContent({
                     key={asset.id}
                     asset={asset}
                     coverage={coverageById.get(String(asset.id)) || null}
+                    periodEvidence={evidenceById.get(String(asset.id)) || null}
                     periodLabel={periodLabel}
                     canInspect={canInspect}
                     canResolveIssue={canResolveIssue}
@@ -439,6 +497,9 @@ function ToolDetailContent({
                 <UnitDetailCard
                   key={asset.id}
                   asset={asset}
+                  coverage={coverageById.get(String(asset.id)) || null}
+                  periodEvidence={evidenceById.get(String(asset.id)) || null}
+                  periodLabel={periodLabel}
                   highlightedIssueId={highlightedIssueId}
                   canViewToolIssues={canViewToolIssues}
                 />

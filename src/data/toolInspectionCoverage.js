@@ -55,6 +55,39 @@ export function assetPeriodCoverage(asset, month) {
   }
 }
 
+export function assetPeriodEvidence(asset, month) {
+  const bounds = inspectionMonthBounds(month)
+  const period = asset?.period_coverage
+  if (period && typeof period === 'object') {
+    const inspectionFromPeriod = period.inspection && typeof period.inspection === 'object'
+      ? period.inspection
+      : (period.inspected_in_period && withinPeriod(asset?.latest_inspection?.inspected_at, bounds)
+        ? asset.latest_inspection
+        : null)
+    const handoverFromPeriod = period.handover && typeof period.handover === 'object'
+      ? period.handover
+      : (period.handed_over_in_period && withinPeriod(asset?.handover?.resolved_at, bounds)
+        ? asset.handover
+        : null)
+    const inspection = period.inspected_in_period ? inspectionFromPeriod : null
+    const handover = period.handed_over_in_period ? handoverFromPeriod : null
+    return {
+      inspection,
+      handover,
+      inspectionPhotoPaths: Array.isArray(inspection?.photo_paths) ? inspection.photo_paths : [],
+      handoverPhotoPaths: Array.isArray(handover?.photo_paths) ? handover.photo_paths : [],
+    }
+  }
+  const inspection = withinPeriod(asset?.latest_inspection?.inspected_at, bounds) ? asset.latest_inspection : null
+  const handover = withinPeriod(asset?.handover?.resolved_at, bounds) ? asset.handover : null
+  return {
+    inspection,
+    handover,
+    inspectionPhotoPaths: Array.isArray(inspection?.photo_paths) ? inspection.photo_paths : [],
+    handoverPhotoPaths: Array.isArray(handover?.photo_paths) ? handover.photo_paths : [],
+  }
+}
+
 export function summarizeAssetCoverage(assets = [], month) {
   const bounds = inspectionMonthBounds(month)
   const rows = assets.map((asset) => ({ asset, coverage: assetPeriodCoverage(asset, bounds.month) }))

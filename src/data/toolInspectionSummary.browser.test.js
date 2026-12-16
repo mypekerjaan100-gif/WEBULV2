@@ -29,6 +29,15 @@ try {
     contentType: 'application/javascript',
     body: 'export const supabase = {}',
   }))
+  await page.route('**/src/data/toolInspectionRepository.js*', (route) => route.fulfill({
+    contentType: 'application/javascript',
+    body: `
+      export const getToolEvidenceUrl=async(path)=>'https://example.test/'+encodeURIComponent(path);
+      export const resolveToolIssue=async()=>({});
+      export const submitToolInspection=async()=>({});
+      export const uploadToolEvidence=async()=> 'upload.jpg';
+    `,
+  }))
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/tool-inspection-summary-test`)
   await page.evaluate(async () => {
     const { default: Refresh } = await import('/@react-refresh')
@@ -47,7 +56,7 @@ try {
       { key: 'apd', equipment_id: 'apd', category: 'APD', name: 'Helm', unit: 'Unit', required_qty: 1, good_qty: 1, bad_qty: 0 },
     ]
     const assets = [
-      { id: 'a1', equipment_id: 'teropong', equipment_name: 'Teropong', asset_sequence: 1, period_coverage: { present: true, inspected_in_period: true, handed_over_in_period: false, last_inspection_at: '2026-12-05T02:00:00Z' } },
+      { id: 'a1', equipment_id: 'teropong', equipment_name: 'Teropong', asset_sequence: 1, period_coverage: { present: true, inspected_in_period: true, handed_over_in_period: false, last_inspection_at: '2026-12-05T02:00:00Z', inspection: { inspected_at: '2026-12-05T02:00:00Z', photo_paths: ['desember-1.jpg', 'desember-2.jpg'], inspected_by_name: 'Petugas Uji' } } },
       { id: 'a2', equipment_id: 'teropong', equipment_name: 'Teropong', asset_sequence: 2, period_coverage: { present: true, inspected_in_period: false, handed_over_in_period: false } },
       { id: 'a3', equipment_id: 'ht', equipment_name: 'HT', asset_sequence: 1, period_coverage: { present: true, inspected_in_period: false, handed_over_in_period: false } },
       { id: 'a4', equipment_id: 'apd', equipment_name: 'Helm', asset_sequence: 1, period_coverage: { present: true, inspected_in_period: true, handed_over_in_period: false, last_inspection_at: '2026-12-06T02:00:00Z' } },
@@ -114,9 +123,19 @@ try {
   assert.match(await dialog.innerText(), /1\s*Belum diinspeksi/)
   assert.match(await dialog.innerText(), /Sudah diinspeksi · Desember 2026/)
   assert.match(await dialog.innerText(), /Belum diinspeksi · Desember 2026/)
+  await dialog.locator('.tool-unit-inspection-evidence img').first().waitFor()
+  assert.match(await dialog.locator('.tool-unit-inspection-evidence').first().innerText(), /Foto inspeksi · Desember 2026/)
+  assert.equal(await dialog.locator('.tool-unit-inspection-evidence a[href*="desember-1.jpg"]').count(), 1, 'Thumbnail foto inspeksi harus tampil di kartu unit')
+  assert.equal(await dialog.locator('.tool-unit-inspection-evidence a[href*="desember-2.jpg"]').count(), 1, 'Semua foto inspeksi unit harus tampil')
+  await dialog.getByRole('tab', { name: /Umur & Bukti/ }).click()
+  assert.match(await dialog.locator('.tool-evidence-groups').first().innerText(), /Bukti inspeksi\/kerusakan · Desember 2026/)
+  assert.equal(await dialog.locator('.tool-evidence-groups img').count(), 2, 'Tab Umur & Bukti harus menampilkan foto inspeksi periode yang sama')
+  await dialog.getByRole('tab', { name: /Unit & Inspeksi/ }).click()
   await dialog.getByRole('button', { name: /Belum diperiksa/ }).click()
   assert.equal(await dialog.locator('.tool-detail-unit-card').count(), 1)
   assert.match(await dialog.locator('.tool-detail-unit-card').innerText(), /Unit 2/i)
+  assert.match(await dialog.locator('.tool-detail-unit-card').innerText(), /Belum ada inspeksi pada Desember 2026/)
+  assert.equal(await dialog.locator('.tool-detail-unit-card .tool-unit-inspection-evidence img').count(), 0, 'Unit belum diinspeksi tidak boleh menampilkan foto periode')
   assert.deepEqual(errors, [])
   console.log('Tool inspection summary browser checks passed.')
 } finally {

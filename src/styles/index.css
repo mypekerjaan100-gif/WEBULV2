@@ -15156,6 +15156,24 @@ button.lembur-profile-thumb > img { display: block; width: 100%; height: 100%; o
   line-height: 1.5;
 }
 
+.tool-unit-inspection-evidence {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.tool-detail-unit-card-compact .tool-unit-inspection-evidence { grid-column: 1; }
+.tool-unit-inspection-evidence .tool-evidence-thumbs { margin-top: 0; }
+.tool-unit-handover-evidence { display: grid; gap: 4px; margin-top: 2px; }
+.tool-evidence-caption {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--color-text-muted);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
 .tool-detail-unit-card-compact .tool-detail-unit-head,
 .tool-detail-unit-card-compact .tool-detail-unit-meta,
 .tool-detail-unit-card-compact .tool-detail-unit-note,
