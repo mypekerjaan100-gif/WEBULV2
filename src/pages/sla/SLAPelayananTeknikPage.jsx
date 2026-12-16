@@ -202,6 +202,8 @@ export default function SLAPelayananTeknikPage({
     positions: needsPositionData,
     pensionPolicies: needsPensionPolicies,
     pollEmployees: needsEmployeePolling,
+    slaVersions: needsSlaVersions,
+    slaReporting: needsSlaReporting,
   } = pelayananTeknikModuleDataNeeds(moduleId)
   const [period, setPeriod] = useState(() => initialPeriode ?? defaultSlaPeriod())
   // Token revisi yang sudah dikonfirmasi (termasuk lolos prompt perubahan
@@ -608,37 +610,48 @@ export default function SLAPelayananTeknikPage({
     ? flattenVersionIndicators(selectedVersion)
     : []
 
+  const slaReportingPeriodMonth = needsSlaReporting ? periodMonth : null
   useEffect(() => {
-    if (!orgMap?.contractUuid || !orgMap?.up3Uuid || !periodMonth) {
+    if (!needsSlaVersions) return undefined
+    if (!orgMap?.contractUuid || !orgMap?.up3Uuid || (needsSlaReporting && !slaReportingPeriodMonth)) {
       setVersions([])
       setVersionId('')
       return undefined
     }
     let cancelled = false
-    setSlaLoadStatus('loading')
-    setSlaLoadError('')
-    Promise.all([
-      fetchSlaVersions({ contractId: orgMap.contractUuid, up3Id: orgMap.up3Uuid }),
-      resolveReportingVersionByMonth({ contractId: orgMap.contractUuid, up3Id: orgMap.up3Uuid, periodMonth }),
-    ])
+    if (needsSlaReporting) {
+      setSlaLoadStatus('loading')
+      setSlaLoadError('')
+    }
+    const requests = [fetchSlaVersions({ contractId: orgMap.contractUuid, up3Id: orgMap.up3Uuid })]
+    if (needsSlaReporting) {
+      requests.push(resolveReportingVersionByMonth({
+        contractId: orgMap.contractUuid,
+        up3Id: orgMap.up3Uuid,
+        periodMonth: slaReportingPeriodMonth,
+      }))
+    }
+    Promise.all(requests)
       .then(([versionRows, reportingVersion]) => {
         if (cancelled) return
         setVersions(versionRows.map((row) => mapDatabaseVersion(row, up3Id)))
         setVersionId(reportingVersion?.id ?? '')
-        if (!reportingVersion) setSlaLoadStatus('ready')
+        if (needsSlaReporting && !reportingVersion) setSlaLoadStatus('ready')
       })
       .catch((error) => {
         if (cancelled) return
         setVersions([])
         setVersionId('')
-        setSlaLoadError(error.message || 'Gagal memuat versi SLA. Data tersinkron tidak tersedia.')
-        setSlaLoadStatus('error')
+        if (needsSlaReporting) {
+          setSlaLoadError(error.message || 'Gagal memuat versi SLA. Data tersinkron tidak tersedia.')
+          setSlaLoadStatus('error')
+        }
       })
     return () => { cancelled = true }
-  }, [orgMap?.contractUuid, orgMap?.up3Uuid, periodMonth, up3Id])
+  }, [orgMap?.contractUuid, orgMap?.up3Uuid, slaReportingPeriodMonth, up3Id, needsSlaVersions, needsSlaReporting])
 
   useEffect(() => {
-    if (!selectedVersion || !orgMap?.contractUuid || !orgMap?.up3Uuid) {
+    if (!needsSlaReporting || !selectedVersion || !orgMap?.contractUuid || !orgMap?.up3Uuid) {
       setEntriesByUnit({})
       setSavedEntriesByUnit({})
       setTargets({})
@@ -748,7 +761,7 @@ export default function SLAPelayananTeknikPage({
         setSlaLoadStatus('error')
       })
     return () => { cancelled = true }
-  }, [selectedVersion?.id, orgMap?.contractUuid, orgMap?.up3Uuid, periodMonth, up3Id, isUp3View, effectiveUnitId, slaReloadToken])
+  }, [needsSlaReporting, selectedVersion?.id, orgMap?.contractUuid, orgMap?.up3Uuid, periodMonth, up3Id, isUp3View, effectiveUnitId, slaReloadToken])
   const authorizedModules = pelayananTeknikModules.filter((module) => {
     if (isCustomRole) {
       if (module.id === 'laporan-bbm') return canViewCustomBbm
