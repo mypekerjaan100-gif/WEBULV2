@@ -2,6 +2,25 @@ import { supabase } from '../lib/supabaseClient.js'
 
 const UNRESOLVED_POSITION = 'Belum Ditentukan'
 const UNRESOLVED_LOCATION = 'Belum Ditentukan'
+const HISTORY_EMPLOYEE_CHUNK = 100
+
+// Daftar UUID yang terlalu panjang membuat URL PostgREST membengkak. Pecah
+// permintaan riwayat per 100 pegawai; RLS tetap membatasi hasil ke scope akun.
+async function fetchHistoryRows(table, employeeIds) {
+  const chunks = []
+  for (let index = 0; index < employeeIds.length; index += HISTORY_EMPLOYEE_CHUNK) {
+    chunks.push(employeeIds.slice(index, index + HISTORY_EMPLOYEE_CHUNK))
+  }
+  const results = await Promise.all(
+    chunks.map((ids) => supabase.from(table).select('*').in('employee_id', ids)),
+  )
+  const rows = []
+  for (const result of results) {
+    if (result.error) throw result.error
+    rows.push(...(result.data ?? []))
+  }
+  return { data: rows, error: null }
+}
 
 function mapEmployeeRow(row, { unitName, positionName, locationName }) {
   return {
@@ -79,13 +98,13 @@ export async function fetchEmployeesFromSupabase({
   }
 
   const [unitHist, posHist, statusHist, rateHist, locHist] = await Promise.all([
-    supabase.from('employee_unit_history').select('*').in('employee_id', employeeIds),
-    supabase.from('employee_position_history').select('*').in('employee_id', employeeIds),
-    supabase.from('employee_status_history').select('*').in('employee_id', employeeIds),
+    fetchHistoryRows('employee_unit_history', employeeIds),
+    fetchHistoryRows('employee_position_history', employeeIds),
+    fetchHistoryRows('employee_status_history', employeeIds),
     includeHourlyRates
-      ? supabase.from('employee_hourly_rate_history').select('*').in('employee_id', employeeIds)
+      ? fetchHistoryRows('employee_hourly_rate_history', employeeIds)
       : Promise.resolve({ data: [], error: null }),
-    supabase.from('employee_work_location_history').select('*').in('employee_id', employeeIds),
+    fetchHistoryRows('employee_work_location_history', employeeIds),
   ])
   for (const result of [unitHist, posHist, statusHist, rateHist, locHist]) {
     if (result.error) throw result.error
