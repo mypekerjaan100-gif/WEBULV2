@@ -1959,9 +1959,16 @@ export default function SLALembur({
     }
   }
 
-  const canCorrectRecord = (record) => Boolean(
-    isSuperAdmin && record?.entryId && record?.startedAt && record?.endedAt,
-  )
+  const canCorrectRecord = (record) => {
+    if (!record?.entryId || !record?.startedAt || !record?.endedAt) return false
+    if (isSuperAdmin) return true
+    if (!isAdminUlp || !canMutate) return false
+    if (!unitId || record.unitId !== unitId) return false
+    if (recordIsExpired(record)) return false
+    if (recordReviewStatus(record) !== 'SUBMITTED' || record.status !== 'SUBMITTED') return false
+    return !(records ?? []).some((row) => row.id === record.id
+      && (recordReviewStatus(row) === 'APPROVED' || row.approvalStatus === 'APPROVED'))
+  }
 
   const closeTimeCorrection = () => {
     if (timeCorrectBusy) return
@@ -3002,16 +3009,19 @@ export default function SLALembur({
               </div>
             </div>
           )}
-          {isSuperAdmin && timeCorrectTarget && (
+          {(isSuperAdmin || isAdminUlp) && timeCorrectTarget && (
             <div className="rekap-detail-overlay" onClick={closeTimeCorrection}>
               <div className="rekap-detail-modal lembur-correct-modal lembur-time-correct-modal" role="dialog" aria-modal="true" aria-labelledby="lembur-time-correct-title" onClick={event=>event.stopPropagation()}>
                 <div className="lembur-delete-header">
                   <div>
-                    <span className="lembur-kicker">SUPER ADMIN · KOREKSI LEMBUR</span>
+                    <span className="lembur-kicker">{isSuperAdmin ? 'SUPER ADMIN' : 'ADMIN ULP'} · KOREKSI LEMBUR</span>
                     <h2 id="lembur-time-correct-title">Koreksi Lembur</h2>
                   </div>
                   <IconButton label="Tutup" className="lembur-icon-button" disabled={timeCorrectBusy} onClick={closeTimeCorrection}><Icon name="close" size={17} /></IconButton>
                 </div>
+                {!isSuperAdmin && (
+                  <Alert tone="info">Admin ULP hanya dapat mengoreksi pengajuan berstatus Menunggu Approval di ULP sendiri. Koreksi tidak menyetujui pengajuan.</Alert>
+                )}
                 <Alert tone="warning" title="Tanggal berlaku untuk seluruh peserta">
                   Perubahan jam hanya berlaku untuk peserta ini. Jika tanggal diubah, seluruh peserta pengajuan ikut pindah tanggal dan tarif dihitung dari tanggal baru. Status, approval, dan evidence tidak berubah.
                 </Alert>
