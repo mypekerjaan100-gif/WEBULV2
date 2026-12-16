@@ -6,6 +6,7 @@ const read = (path) => readFileSync(fileURLToPath(new URL(path, import.meta.url)
 const migration = read('../../supabase/migrations/20261214190000_tool_issue_five_stage_handover.sql')
 const bindingFix = read('../../supabase/migrations/20261214191000_fix_tool_workflow_note_binding.sql')
 const clarification = read('../../supabase/migrations/20261216090000_clarify_tool_issue_workflow.sql')
+const minuteGuard = read('../../supabase/migrations/20261216091000_tool_issue_minute_future_guard.sql')
 const workflow = read('./toolIssueWorkflow.js')
 const timeline = read('../components/sla/ToolIssueTimeline.jsx')
 const coordinator = read('../components/sla/CoordinatorToolIssues.jsx')
@@ -40,6 +41,8 @@ assert(clarification.includes("if v_note='' then raise exception 'Catatan tahap 
 assert(clarification.includes("Catatan penerimaan akhir wajib diisi"), 'Catatan penerimaan akhir harus wajib di server')
 assert(clarification.includes("date_trunc('minute',p_occurred_at)"), 'Urutan waktu harus memakai presisi menit formulir')
 assert(clarification.includes("date_trunc('minute',p_resolved_at)"), 'Waktu konfirmasi akhir harus dibandingkan per menit')
+assert(minuteGuard.includes("date_trunc(''minute'',p_occurred_at)>date_trunc(''minute'',now())"), 'Waktu menit berjalan tidak boleh ditolak karena selisih detik')
+assert(minuteGuard.includes("date_trunc(''minute'',p_resolved_at)>date_trunc(''minute'',now())"), 'Waktu konfirmasi menit berjalan harus toleran selisih detik')
 for (const note of [
   'damage_verification_note', 'area_approval_note', 'area_handover_note', 'ulp_receipt_note', 'ulp_handover_note',
 ]) assert(clarification.includes(note), `Catatan tahap ${note} harus tersedia di data workflow`)
