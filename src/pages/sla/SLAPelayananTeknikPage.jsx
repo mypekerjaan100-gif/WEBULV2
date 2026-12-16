@@ -12,6 +12,7 @@ import {
   fetchEmployeeChangeRequests,
   fetchPensionPolicies,
 } from '../../data/employeeMutationRepository.js'
+import { pelayananTeknikModuleDataNeeds } from '../../data/pelayananTeknikModuleDataNeeds.js'
 import {
   createKantorJaga,
   deleteKantorJaga,
@@ -194,6 +195,14 @@ export default function SLAPelayananTeknikPage({
     }
     return VEHICLE_TAB_DISABLED && initialModule === 'kendaraan-ulp' ? 'sla' : (initialModule ?? 'sla')
   })
+  const {
+    employees: needsEmployeeData,
+    locations: needsLocationData,
+    changeRequests: needsChangeRequests,
+    positions: needsPositionData,
+    pensionPolicies: needsPensionPolicies,
+    pollEmployees: needsEmployeePolling,
+  } = pelayananTeknikModuleDataNeeds(moduleId)
   const [period, setPeriod] = useState(() => initialPeriode ?? defaultSlaPeriod())
   // Token revisi yang sudah dikonfirmasi (termasuk lolos prompt perubahan
   // belum disimpan) sebelum form revisi boleh dibuka.
@@ -360,25 +369,20 @@ export default function SLAPelayananTeknikPage({
   }, [])
 
   useEffect(() => {
-    if (!authUserId) return
+    // Pemuatan data pegawai ditunda sampai modul yang membutuhkannya dibuka.
+    if (!authUserId || !needsEmployeeData) return
     let cancelled = false
-    Promise.all([
-      // Semua role memuat bank/rekening/tarif; server (RLS + employee_sensitive_fields)
-      // membatasi ke pegawai yang boleh dibaca role tersebut. Tanpa ini, form ULP
-      // akan mengirim snapshot kosong dan approval menghapus data finansial valid.
-      fetchEmployeesFromSupabase({
-        hasSensitiveRead: true,
-        includeHourlyRates: true,
-      }),
-      fetchPositionsFromSupabase(),
-    ])
-      .then(([empResult, posRows]) => {
+    // Semua role memuat bank/rekening/tarif; server (RLS + employee_sensitive_fields)
+    // membatasi ke pegawai yang boleh dibaca role tersebut. Tanpa ini, form ULP
+    // akan mengirim snapshot kosong dan approval menghapus data finansial valid.
+    fetchEmployeesFromSupabase({
+      hasSensitiveRead: true,
+      includeHourlyRates: true,
+    })
+      .then((empResult) => {
         if (cancelled) return
         setEmployeeLoadError('')
         setEmployees(empResult.employees)
-        if (posRows.length) {
-          setJabatan((prev) => mergeSupabasePositions(prev, posRows))
-        }
         setEmployeesLoaded(true)
       })
       .catch((error) => {
@@ -388,12 +392,26 @@ export default function SLAPelayananTeknikPage({
         }
       })
     return () => { cancelled = true }
-  }, [authUserId, employeeReloadToken])
+  }, [authUserId, employeeReloadToken, needsEmployeeData])
 
   useEffect(() => {
-    if (!authUserId) return
+    // Jabatan/master posisi hanya dimuat saat modul yang memakainya dibuka.
+    if (!authUserId || !needsPositionData) return
+    let cancelled = false
+    fetchPositionsFromSupabase()
+      .then((posRows) => {
+        if (!cancelled && posRows.length) {
+          setJabatan((prev) => mergeSupabasePositions(prev, posRows))
+        }
+      })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [authUserId, needsPositionData])
+
+  useEffect(() => {
+    if (!authUserId || !needsLocationData) return
     refreshLocations().catch(() => {})
-  }, [authUserId, refreshLocations])
+  }, [authUserId, refreshLocations, needsLocationData])
 
   useEffect(() => {
     if (!authUserId) {
@@ -441,8 +459,9 @@ export default function SLAPelayananTeknikPage({
   }, [orgMap?.contractUuid, orgMap?.up3Uuid])
 
   useEffect(() => {
+    if (!needsChangeRequests) return
     refreshEmployeeChangeRequests().catch(() => {})
-  }, [refreshEmployeeChangeRequests])
+  }, [needsChangeRequests, refreshEmployeeChangeRequests])
 
   const refreshPensionPolicies = useCallback(async () => {
     if (!orgMap?.contractUuid || !orgMap?.up3Uuid) return
@@ -458,8 +477,9 @@ export default function SLAPelayananTeknikPage({
   }, [orgMap?.contractUuid, orgMap?.up3Uuid])
 
   useEffect(() => {
+    if (!needsPensionPolicies) return
     refreshPensionPolicies().catch(() => {})
-  }, [refreshPensionPolicies])
+  }, [needsPensionPolicies, refreshPensionPolicies])
 
   const refreshEmployees = useCallback(async () => {
     setEmployeeReloadToken((t) => t + 1)
@@ -476,7 +496,7 @@ export default function SLAPelayananTeknikPage({
   // Sinkron lintas sesi/role tetap berjalan, tetapi dibatasi agar tab yang
   // dibiarkan terbuka tidak membanjiri Data API dan log Supabase.
   useEffect(() => {
-    if (!authUserId) return undefined
+    if (!authUserId || !needsEmployeePolling) return undefined
     employeeSyncAtRef.current = Date.now()
     const onFocus = () => {
       if (Date.now() - employeeSyncAtRef.current < 60000) return
@@ -494,7 +514,7 @@ export default function SLAPelayananTeknikPage({
       window.removeEventListener('focus', onFocus)
       clearInterval(timer)
     }
-  }, [authUserId, refreshEmployees])
+  }, [authUserId, refreshEmployees, needsEmployeePolling])
   const [pensionPolicies, setPensionPolicies] = useState(() =>
     initialPensionPoliciesForUp3(slaContractScope.contractId, up3Id),
   )
