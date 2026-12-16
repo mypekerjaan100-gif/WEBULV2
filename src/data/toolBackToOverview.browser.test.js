@@ -80,6 +80,7 @@ try {
     const thisMonth = `${parts.year}-${parts.month}`
     window.fixtureOverview = () => [{
       ulp_id: 'ulp-1', vehicle_count: 1, missing_plates: 0, filled_count: 2, items_count: 2, report_status: 'compliant',
+      inspection_total: 10, inspection_inspected: 4, inspection_uninspected: 6,
     }]
     window.fixtureReport = () => ({
       report: null,
@@ -103,6 +104,11 @@ try {
 
   const root = page.locator('#root')
   await root.getByRole('button', { name: 'Lihat Laporan', exact: true }).waitFor()
+  assert.match(await root.innerText(), /Kelengkapan Rekap/, 'Kolom kelengkapan rekap harus berlabel jelas')
+  assert.match(await root.innerText(), /Inspeksi Alat/, 'Kolom inspeksi alat harus tampil di halaman awal')
+  assert.match(await root.innerText(), /4\/10\s*sudah diinspeksi/, 'Jumlah alat sudah diinspeksi harus tampil di ringkasan ULP')
+  assert.match(await root.innerText(), /6\s*belum diinspeksi/, 'Jumlah alat belum diinspeksi harus tampil di ringkasan ULP')
+  assert.match(await root.innerText(), /unit fisik alat · /, 'Satuan inspeksi harus dijelaskan sebagai unit fisik alat')
   assert.equal(await root.getByRole('button', { name: 'Kembali ke Alat & Kendaraan', exact: true }).count(), 0, 'Overview Semua ULP tidak perlu tombol kembali')
 
   await root.getByRole('button', { name: 'Lihat Laporan', exact: true }).click()

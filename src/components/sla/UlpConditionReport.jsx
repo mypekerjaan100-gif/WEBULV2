@@ -832,7 +832,29 @@ export default function UlpConditionReport({
       </div>
     ) : loading ? <div className="uc-empty" role="status">Memuat penetapan dan laporan kendaraan...</div> : isOverview ? <div className="uc-overview">
       <div className="uc-section-title"><h3>Ringkasan {conditionMonthLabel(month)}</h3><span>{overview.length} ULP</span></div>
-      <div className="uc-scroll"><table className="uc-table"><thead><tr><th>ULP</th><th>Kendaraan Ditetapkan</th><th>Nopol Belum Diisi</th><th>Pemeriksaan</th><th>Hasil</th><th /></tr></thead><tbody>{overview.map((row) => <tr key={row.ulp_id}><td><strong>{ulps.find((unit) => unit.uuid === row.ulp_id)?.displayName || 'ULP'}</strong></td><td>{row.vehicle_count} kendaraan</td><td>{row.missing_plates}</td><td>{row.filled_count} / {row.items_count} diisi</td><td><Status value={row.report_status} /></td><td><button type="button" className="sla-btn" onClick={() => changeUlp(row.ulp_id)}>Lihat Laporan</button></td></tr>)}{!overview.length && <tr><td colSpan={6}>Belum ada ULP pada scope ini.</td></tr>}</tbody></table></div>
+      <div className="uc-scroll"><table className="uc-table uc-table--overview"><thead><tr><th>ULP</th><th>Kendaraan Ditetapkan</th><th>Nopol Belum Diisi</th><th>Kelengkapan Rekap</th><th>Inspeksi Alat</th><th>Hasil</th><th /></tr></thead><tbody>{overview.map((row) => {
+        const hasInspectionSummary = row.inspection_total != null
+        const inspectionTotal = Number(row.inspection_total ?? 0)
+        const inspectionInspected = Number(row.inspection_inspected ?? 0)
+        const inspectionUninspected = Number(row.inspection_uninspected ?? 0)
+        return <tr key={row.ulp_id}>
+          <td><strong>{ulps.find((unit) => unit.uuid === row.ulp_id)?.displayName || 'ULP'}</strong></td>
+          <td>{row.vehicle_count} kendaraan</td>
+          <td>{row.missing_plates}</td>
+          <td>{row.filled_count} / {row.items_count} diisi</td>
+          <td className="uc-inspection-cell">
+            {hasInspectionSummary ? <>
+              <div className="uc-inspection-counts">
+                <span className={inspectionInspected > 0 ? 'is-done' : ''}><strong>{inspectionInspected}/{inspectionTotal}</strong> sudah diinspeksi</span>
+                <span className={inspectionUninspected > 0 ? 'is-pending' : ''}><strong>{inspectionUninspected}</strong> belum diinspeksi</span>
+              </div>
+              <span className="uc-inspection-caption">unit fisik alat · {conditionMonthLabel(month)}</span>
+            </> : <span className="uc-inspection-caption">Belum tersedia</span>}
+          </td>
+          <td><Status value={row.report_status} /></td>
+          <td><button type="button" className="sla-btn" onClick={() => changeUlp(row.ulp_id)}>Lihat Laporan</button></td>
+        </tr>
+      })}{!overview.length && <tr><td colSpan={7}>Belum ada ULP pada scope ini.</td></tr>}</tbody></table></div>
       <p className="uc-footnote">Hasil hanya menunjukkan kesesuaian kendaraan dan alat terhadap template. Tidak mengubah nilai atau indikator SLA.</p>
     </div> : bundle && !bundle.vehicles.length ? <div className="uc-empty"><h3>Kendaraan belum ditetapkan</h3><p>Belum ada kendaraan untuk {unitName} pada {conditionMonthLabel(month)}. Admin UP3 perlu menetapkan kendaraan beserta penugasan dan template alatnya terlebih dahulu.</p></div> : bundle ? <>
       <div className="uc-reference"><div><span>Unit Layanan</span><strong>{unitName}</strong></div><div><span>Periode</span><strong>{conditionMonthLabel(month)}</strong></div><div><span>{historical ? `Riwayat revisi ${historical.revision}` : 'Hasil Pemeriksaan'}</span><Status value={summary.status} /></div></div>
