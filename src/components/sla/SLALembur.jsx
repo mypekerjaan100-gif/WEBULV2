@@ -35,6 +35,8 @@ import {
 } from '../../data/overtimeEmployeeDirectory.js'
 import { buildTableXlsx, downloadExportFile } from '../../utils/slaExportFile.js'
 import EvidenceUploadCard from './EvidenceUploadCard.jsx'
+import LazyEvidenceThumb from './LazyEvidenceThumb.jsx'
+import { useLazyEvidenceUrls } from './useLazyEvidenceUrls.js'
 import OvertimePeriodPicker from './OvertimePeriodPicker.jsx'
 import OvertimeFilterSelect from './OvertimeFilterSelect.jsx'
 import Icon from '../Icon.jsx'
@@ -466,7 +468,6 @@ export default function SLALembur({
     setLeaveHistoryError('')
     setLeaveHistoryPage(1)
     setLeaveHistoryTotal(0)
-    setLeaveHistoryUrls({})
   }
   const closeDetail = () => {
     setDetailActivityId(null)
@@ -489,7 +490,6 @@ export default function SLALembur({
     setLeaveHistoryError('')
     setLeaveHistoryPage(1)
     setLeaveHistoryTotal(0)
-    setLeaveHistoryUrls({})
   }
   const [detailEvidence, setDetailEvidence] = useState([])
   const [detailEntries, setDetailEntries] = useState([])
@@ -515,12 +515,24 @@ export default function SLALembur({
   const [leaveHistoryPage, setLeaveHistoryPage] = useState(1)
   const [leaveHistoryTotal, setLeaveHistoryTotal] = useState(0)
   const [leaveHistoryTick, setLeaveHistoryTick] = useState(0)
-  const [leaveHistoryUrls, setLeaveHistoryUrls] = useState({})
   const leaveHistoryPageSize = 10
   const [formOpen, setFormOpen] = useState(false)
   const [formStep, setFormStep] = useState('main')
-  const [evidenceUrls, setEvidenceUrls] = useState({})
-  const [detailEvidenceUrls, setDetailEvidenceUrls] = useState({})
+  const {
+    urls: leaveHistoryUrls,
+    errors: leaveHistoryErrors,
+    ensure: ensureLeaveHistoryUrl,
+  } = useLazyEvidenceUrls(`${detailActivityId ?? ''}:${detailEntryId ?? ''}:${detailTab}`)
+  const {
+    urls: evidenceUrls,
+    errors: evidenceErrors,
+    ensure: ensureEvidenceUrl,
+  } = useLazyEvidenceUrls(`${activeActivityId ?? ''}:${activeRevisionEntryId ?? ''}`)
+  const {
+    urls: detailEvidenceUrls,
+    errors: detailEvidenceErrors,
+    ensure: ensureDetailEvidenceUrl,
+  } = useLazyEvidenceUrls(`${detailActivityId ?? ''}:${detailEntryId ?? ''}`)
   const [detailFinancial, setDetailFinancial] = useState([])
   const [evidencePreview, setEvidencePreview] = useState(null)
   // Foto profil peserta pada Detail Lembur (referensi pencocokan wajah,
@@ -950,23 +962,6 @@ export default function SLALembur({
     return () => { cancelled=true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeActivityId, activeRevisionEntryId, evidenceMode, evidenceReloadToken])
-
-  useEffect(() => {
-    let cancelled = false
-    const images = evidence.filter((entry) => entry.status === 'ACTIVE' && isImageEvidence(entry))
-    if (!images.length) {
-      setEvidenceUrls({})
-      return undefined
-    }
-    import('../../data/overtimeEvidenceRepository.js')
-      .then(async ({ createOvertimeEvidenceSignedUrl }) => Promise.all(images.map(async (entry) => {
-        const signed = await createOvertimeEvidenceSignedUrl(entry.id)
-        return [entry.id, signed.signedUrl]
-      })))
-      .then((urls) => { if (!cancelled) setEvidenceUrls(Object.fromEntries(urls)) })
-      .catch(() => { if (!cancelled) setEvidenceUrls({}) })
-    return () => { cancelled = true }
-  }, [evidence])
 
   const fieldRef = (key) => (node) => {
     if (node) fieldRefs.current[key] = node
@@ -2200,7 +2195,7 @@ export default function SLALembur({
     return { ...evidenceResult, history: hist || [], financial: fin || [] }
   }
   useEffect(()=>{
-    if (!detailActivityId) { setDetailEvidence([]); setDetailEntries([]); setDetailHistory([]); setDetailEvidenceUrls({}); setDetailFinancial([]); return undefined }
+    if (!detailActivityId) { setDetailEvidence([]); setDetailEntries([]); setDetailHistory([]); setDetailFinancial([]); return undefined }
     let cancelled=false
     setDetailLoading(true)
     loadDetailData(detailActivityId, detailEntryId)
@@ -2228,22 +2223,6 @@ export default function SLALembur({
     return () => { cancelled = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openDetailSignature, detailActivityId, detailEntryId])
-  useEffect(() => {
-    let cancelled = false
-    const images = detailEvidence.filter((entry) => entry.status === 'ACTIVE' && isImageEvidence(entry))
-    if (!images.length) {
-      setDetailEvidenceUrls({})
-      return undefined
-    }
-    import('../../data/overtimeEvidenceRepository.js')
-      .then(async ({ createOvertimeEvidenceSignedUrl }) => Promise.all(images.map(async (entry) => {
-        const signed = await createOvertimeEvidenceSignedUrl(entry.id)
-        return [entry.id, signed.signedUrl]
-      })))
-      .then((urls) => { if (!cancelled) setDetailEvidenceUrls(Object.fromEntries(urls)) })
-      .catch(() => { if (!cancelled) setDetailEvidenceUrls({}) })
-    return () => { cancelled = true }
-  }, [detailEvidence])
   // Foto profil peserta yang tampil pada detail: hanya ID peserta yang
   // tampil, hanya foto ACTIVE, URL baru saat detail dibuka/berganti.
   useEffect(() => {
@@ -2344,27 +2323,6 @@ export default function SLALembur({
     return () => { cancelled = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [detailActivityId, detailEntryId, detailTab, leaveHistoryPage, leaveHistoryTick])
-  // Thumbnail Form Cuti memakai signed URL singkat yang scopenya dicek server.
-  useEffect(() => {
-    if (detailTab !== 'leave-history' || !leaveHistory.length) {
-      setLeaveHistoryUrls({})
-      return undefined
-    }
-    let cancelled = false
-    const forms = leaveHistory.flatMap((row) => row.formEvidence).filter(isImageEvidence)
-    if (!forms.length) {
-      setLeaveHistoryUrls({})
-      return undefined
-    }
-    import('../../data/overtimeEvidenceRepository.js')
-      .then(({ createOvertimeEvidenceSignedUrl }) => Promise.all(forms.map(async (entry) => {
-        const signed = await createOvertimeEvidenceSignedUrl(entry.id)
-        return [entry.id, signed.signedUrl]
-      })))
-      .then((urls) => { if (!cancelled) setLeaveHistoryUrls(Object.fromEntries(urls)) })
-      .catch(() => { if (!cancelled) setLeaveHistoryUrls({}) })
-    return () => { cancelled = true }
-  }, [detailTab, leaveHistory])
   function friendlyEmployeeHistoryError(message) {
     const text = String(message ?? '')
     if (/participant not found/i.test(text)) return 'Peserta tidak ditemukan. Muat ulang daftar lembur.'
@@ -2722,7 +2680,7 @@ export default function SLALembur({
                                       position={1}
                                       existingList={isRevision ? effectiveExistingFor(v2info, requirement.type) : scopedExistingFor(v2info.entryId ?? v2info.key, requirement.type)}
                                       stagedList={files[stagedKeyFor(v2info.key, requirement.type)] ?? []}
-                                      evidenceUrls={evidenceUrls}
+                                      evidenceUrls={evidenceUrls} evidenceErrors={evidenceErrors} onRequestEvidenceUrl={ensureEvidenceUrl}
                                       isImageEvidence={isImageEvidence}
                                       inputDisabled={submitting || initialDeadlinePassed || formReadOnly}
                                       actionDisabled={submitting || formReadOnly}
@@ -2773,7 +2731,7 @@ export default function SLALembur({
                               position={cardIndex + 1}
                               existingList={sharedExistingFor(requirement.type)}
                               stagedList={files[sharedStagedKey(requirement.type)] ?? []}
-                              evidenceUrls={evidenceUrls}
+                              evidenceUrls={evidenceUrls} evidenceErrors={evidenceErrors} onRequestEvidenceUrl={ensureEvidenceUrl}
                               isImageEvidence={isImageEvidence}
                               inputDisabled={submitting || initialDeadlinePassed || formReadOnly || isRevision}
                               actionDisabled={submitting || formReadOnly || isRevision}
@@ -2833,7 +2791,7 @@ export default function SLALembur({
                                       position={cardIndex + 1}
                                       existingList={existingList}
                                       stagedList={stagedList}
-                                      evidenceUrls={evidenceUrls}
+                                      evidenceUrls={evidenceUrls} evidenceErrors={evidenceErrors} onRequestEvidenceUrl={ensureEvidenceUrl}
                                       isImageEvidence={isImageEvidence}
                                       inputDisabled={submitting || initialDeadlinePassed || formReadOnly}
                                       actionDisabled={submitting || formReadOnly}
@@ -2866,7 +2824,7 @@ export default function SLALembur({
                            position={cardIndex + 1}
                            existingList={existingList}
                            stagedList={stagedList}
-                           evidenceUrls={evidenceUrls}
+                           evidenceUrls={evidenceUrls} evidenceErrors={evidenceErrors} onRequestEvidenceUrl={ensureEvidenceUrl}
                            isImageEvidence={isImageEvidence}
                            inputDisabled={submitting || initialDeadlinePassed || formReadOnly}
                            actionDisabled={submitting || formReadOnly}
@@ -3199,7 +3157,7 @@ export default function SLALembur({
                        )}
                      </div>
                      {detailTab==='submission' && (<>
-                      <section className="lembur-detail-section"><h3>Evidence{detailEvidenceGroups.length ? ' · per peserta' : ''}</h3>{detailLoading?<div className="lembur-detail-empty">Memuat evidence...</div>:detailEvidenceGroups.length ? <div className="lembur-participant-evidence-list">{detailEvidenceDisplayGroups.map((group)=><div key={`${group.shared ? 'bersama' : 'peserta'}-${group.name}`} className="lembur-participant-evidence"><div className="lembur-participant-evidence-heading"><strong>{group.name}</strong><span className="lembur-evidence-status is-complete">{group.items.length} file</span></div>{group.items.length?<div className="lembur-detail-evidence-grid">{group.items.map((entry)=>isImageEvidence(entry)?<button type="button" className="lembur-detail-photo" key={entry.id} onClick={()=>previewEvidence(entry,photoDetailEvidence)}>{detailEvidenceUrls[entry.id]?<img src={detailEvidenceUrls[entry.id]} alt={entry.originalFilename} loading="lazy" decoding="async" />:<span className="lembur-evidence-loading">Memuat foto...</span>}<span><strong>{evidenceLabel(entry.evidenceType)}</strong><small>{entry.originalFilename} · {(entry.storedSizeBytes/1024).toFixed(0)} KB</small></span></button>:<button type="button" className="lembur-detail-document" key={entry.id} onClick={()=>previewEvidence(entry)}><span className="lembur-doc-icon">DOC</span><span><strong>{evidenceLabel(entry.evidenceType)}</strong><small>{entry.originalFilename} · {(entry.storedSizeBytes/1024).toFixed(0)} KB</small></span><b>Preview</b></button>)}</div>:<div className="lembur-detail-empty">{group.shared ? 'Belum ada evidence bersama.' : detailSharedEvidence.length ? 'Memakai evidence bersama di atas.' : 'Belum ada evidence peserta ini.'}</div>}</div>)}</div>:activeDetailEvidence.length?<div className="lembur-detail-evidence-grid">{activeDetailEvidence.map((entry)=>isImageEvidence(entry)?<button type="button" className="lembur-detail-photo" key={entry.id} onClick={()=>previewEvidence(entry,photoDetailEvidence)}>{detailEvidenceUrls[entry.id]?<img src={detailEvidenceUrls[entry.id]} alt={entry.originalFilename} loading="lazy" decoding="async" />:<span className="lembur-evidence-loading">Memuat foto...</span>}<span><strong>{evidenceLabel(entry.evidenceType)}</strong><small>{entry.originalFilename} · {(entry.storedSizeBytes/1024).toFixed(0)} KB</small></span></button>:<button type="button" className="lembur-detail-document" key={entry.id} onClick={()=>previewEvidence(entry)}><span className="lembur-doc-icon">DOC</span><span><strong>{evidenceLabel(entry.evidenceType)}</strong><small>{entry.originalFilename} · {(entry.storedSizeBytes/1024).toFixed(0)} KB</small></span><b>Preview</b></button>)}</div>:<div className="lembur-detail-empty">Belum ada evidence.</div>}</section>
+                      <section className="lembur-detail-section"><h3>Evidence{detailEvidenceGroups.length ? ' · per peserta' : ''}</h3>{detailLoading?<div className="lembur-detail-empty">Memuat evidence...</div>:detailEvidenceGroups.length ? <div className="lembur-participant-evidence-list">{detailEvidenceDisplayGroups.map((group)=><div key={`${group.shared ? 'bersama' : 'peserta'}-${group.name}`} className="lembur-participant-evidence"><div className="lembur-participant-evidence-heading"><strong>{group.name}</strong><span className="lembur-evidence-status is-complete">{group.items.length} file</span></div>{group.items.length?<div className="lembur-detail-evidence-grid">{group.items.map((entry)=>isImageEvidence(entry)?<button type="button" className="lembur-detail-photo" key={entry.id} onClick={()=>previewEvidence(entry,photoDetailEvidence)}><LazyEvidenceThumb evidenceId={entry.id} url={detailEvidenceUrls[entry.id]} error={Boolean(detailEvidenceErrors[entry.id])} onRequest={ensureDetailEvidenceUrl} alt={entry.originalFilename} /><span><strong>{evidenceLabel(entry.evidenceType)}</strong><small>{entry.originalFilename} · {(entry.storedSizeBytes/1024).toFixed(0)} KB</small></span></button>:<button type="button" className="lembur-detail-document" key={entry.id} onClick={()=>previewEvidence(entry)}><span className="lembur-doc-icon">DOC</span><span><strong>{evidenceLabel(entry.evidenceType)}</strong><small>{entry.originalFilename} · {(entry.storedSizeBytes/1024).toFixed(0)} KB</small></span><b>Preview</b></button>)}</div>:<div className="lembur-detail-empty">{group.shared ? 'Belum ada evidence bersama.' : detailSharedEvidence.length ? 'Memakai evidence bersama di atas.' : 'Belum ada evidence peserta ini.'}</div>}</div>)}</div>:activeDetailEvidence.length?<div className="lembur-detail-evidence-grid">{activeDetailEvidence.map((entry)=>isImageEvidence(entry)?<button type="button" className="lembur-detail-photo" key={entry.id} onClick={()=>previewEvidence(entry,photoDetailEvidence)}><LazyEvidenceThumb evidenceId={entry.id} url={detailEvidenceUrls[entry.id]} error={Boolean(detailEvidenceErrors[entry.id])} onRequest={ensureDetailEvidenceUrl} alt={entry.originalFilename} /><span><strong>{evidenceLabel(entry.evidenceType)}</strong><small>{entry.originalFilename} · {(entry.storedSizeBytes/1024).toFixed(0)} KB</small></span></button>:<button type="button" className="lembur-detail-document" key={entry.id} onClick={()=>previewEvidence(entry)}><span className="lembur-doc-icon">DOC</span><span><strong>{evidenceLabel(entry.evidenceType)}</strong><small>{entry.originalFilename} · {(entry.storedSizeBytes/1024).toFixed(0)} KB</small></span><b>Preview</b></button>)}</div>:<div className="lembur-detail-empty">Belum ada evidence.</div>}</section>
                     <section className="lembur-detail-section"><h3>Riwayat Pengajuan Ini{detailEntryId != null && detailActivityRecords.length > 1 ? ` · ${detailActivity?.participantName ?? ''}` : ''}</h3>
                       {visibleDetailHistory.length ? (
                         <div className="lembur-history-timeline">
@@ -3257,9 +3215,15 @@ export default function SLALembur({
                                           {row.formEvidence.map((entry) => (
                                             <button type="button" key={entry.id} className="lembur-leave-form" onClick={() => previewEvidence(entry, row.formEvidence)} title={`Lihat ${entry.originalFilename}`}>
                                               {isImageEvidence(entry) ? (
-                                                leaveHistoryUrls[entry.id]
-                                                  ? <img src={leaveHistoryUrls[entry.id]} alt={entry.originalFilename} loading="lazy" decoding="async" />
-                                                  : <span className="lembur-leave-form-loading">Memuat...</span>
+                                                <LazyEvidenceThumb
+                                                  evidenceId={entry.id}
+                                                  url={leaveHistoryUrls[entry.id]}
+                                                  error={Boolean(leaveHistoryErrors[entry.id])}
+                                                  onRequest={ensureLeaveHistoryUrl}
+                                                  alt={entry.originalFilename}
+                                                  loadingClassName="lembur-leave-form-loading"
+                                                  loadingLabel="Memuat..."
+                                                />
                                               ) : <span className="lembur-doc-icon">DOC</span>}
                                               <span><strong>{evidenceLabel(entry.evidenceType)}</strong><small>{entry.originalFilename}</small></span>
                                             </button>

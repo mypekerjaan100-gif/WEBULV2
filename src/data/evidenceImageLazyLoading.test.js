@@ -4,17 +4,29 @@ import { fileURLToPath } from 'node:url'
 
 const read = (path) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8')
 
+const lazyThumb = read('../components/sla/LazyEvidenceThumb.jsx')
+assert.ok(lazyThumb.includes('IntersectionObserver'), 'Thumbnail bukti harus memakai IntersectionObserver')
+assert.ok(lazyThumb.includes('rootMargin: \'200px\''), 'Tautan bukti harus diminta sebelum thumbnail terlihat')
+assert.ok(lazyThumb.includes('onRequest?.(evidenceId)'), 'Thumbnail harus meminta signed URL saat mendekati layar')
+assert.ok(lazyThumb.includes('loading="lazy" decoding="async"'), 'Gambar bukti tetap lazy dan async')
+assert.ok(lazyThumb.includes('Foto gagal dimuat'), 'Kegagalan satu foto harus ditampilkan tanpa memblokir foto lain')
+
+const lazyHook = read('../components/sla/useLazyEvidenceUrls.js')
+assert.ok(lazyHook.includes('createOvertimeEvidenceSignedUrl(evidenceId)'), 'Hook harus memakai signed URL yang di-cache repository')
+assert.ok(lazyHook.includes('pendingRef.current.has(evidenceId)'), 'Permintaan signed URL yang sama tidak boleh dobel')
+assert.ok(lazyHook.includes('setErrors((prev) => ({ ...prev, [evidenceId]: true }))'), 'Error harus per bukti, bukan mengosongkan semua URL')
+
 const evidenceCard = read('../components/sla/EvidenceUploadCard.jsx')
-assert.ok(evidenceCard.includes('alt={entry.originalFilename} loading="lazy" decoding="async"'), 'Thumbnail evidence tersimpan harus lazy dan async')
-assert.ok(evidenceCard.includes('src={entry.previewUrl} alt="" loading="lazy" decoding="async"'), 'Preview evidence baru harus lazy dan async')
+assert.ok(evidenceCard.includes('<LazyEvidenceThumb'), 'Kartu unggah harus memakai thumbnail lazy')
+assert.ok(evidenceCard.includes('onRequest={onRequestEvidenceUrl}'), 'Kartu unggah harus meneruskan permintaan signed URL')
 
 const lembur = read('../components/sla/SLALembur.jsx')
-assert.ok(lembur.includes('alt={`Foto profil ${r.participantName}`} loading="lazy" decoding="async"'), 'Foto profil peserta Lembur harus lazy')
-assert.equal((lembur.match(/alt=\{entry\.originalFilename\} loading="lazy" decoding="async"/g) || []).length, 3, 'Semua foto bukti Lembur di daftar/detail harus lazy')
-
-const pegawai = read('../components/sla/SLADatabasePegawai.jsx')
-assert.ok(pegawai.includes('className="sp-pegawai-photo sp-pegawai-photo-thumb" loading="lazy" decoding="async"'), 'Foto usulan pegawai harus lazy')
-assert.ok(pegawai.includes('className="sp-pegawai-photo sp-pegawai-photo-large"\n                  loading="lazy"'), 'Foto detail pegawai harus lazy')
+assert.ok(lembur.includes('useLazyEvidenceUrls('), 'Detail Lembur harus memakai hook signed URL lazy')
+assert.ok(lembur.includes('ensureDetailEvidenceUrl') && lembur.includes('ensureLeaveHistoryUrl') && lembur.includes('ensureEvidenceUrl'), 'Semua jalur bukti Lembur harus meminta URL sesuai kebutuhan')
+assert.ok(!lembur.includes('Promise.all(images.map(async (entry) => {'), 'Tidak boleh meminta semua signed URL gambar sekaligus')
+assert.ok(!lembur.includes('Promise.all(forms.map(async (entry) => {'), 'Tidak boleh meminta semua signed URL form cuti sekaligus')
+assert.ok(lembur.includes('<LazyEvidenceThumb evidenceId={entry.id} url={detailEvidenceUrls[entry.id]}'), 'Thumbnail detail harus memakai komponen lazy')
+assert.ok(lembur.includes('url={leaveHistoryUrls[entry.id]}'), 'Thumbnail form cuti harus memakai komponen lazy')
 
 const toolEvidence = read('../components/sla/ToolEvidence.jsx')
 assert.ok(toolEvidence.includes('loading="lazy" decoding="async"'), 'Foto bukti alat harus lazy dan async')

@@ -1,3 +1,5 @@
+import LazyEvidenceThumb from './LazyEvidenceThumb.jsx'
+
 function formatKilobytes(bytes) {
   const value = Number(bytes ?? 0) / 1024
   if (!Number.isFinite(value) || value <= 0) return '0 KB'
@@ -10,6 +12,8 @@ export default function EvidenceUploadCard({
   existingList,
   stagedList,
   evidenceUrls,
+  evidenceErrors = {},
+  onRequestEvidenceUrl = null,
   isImageEvidence,
   inputDisabled,
   actionDisabled,
@@ -93,14 +97,22 @@ export default function EvidenceUploadCard({
             const isSharedLocked = isPartialRevision && !entry.entryId
             return (
             <li className="lembur-selected-file" key={entry.id}>
-              {isImageEvidence(entry) && evidenceUrls[entry.id] ? (
+              {isImageEvidence(entry) ? (
                 <button
                   type="button"
                   className="lembur-thumb-button"
                   onClick={() => onPreview(entry, existingList)}
                   aria-label={`Preview ${entry.originalFilename}`}
                 >
-                  <img src={evidenceUrls[entry.id]} alt={entry.originalFilename} loading="lazy" decoding="async" />
+                  <LazyEvidenceThumb
+                    evidenceId={entry.id}
+                    url={evidenceUrls[entry.id]}
+                    error={Boolean(evidenceErrors[entry.id])}
+                    onRequest={onRequestEvidenceUrl}
+                    alt={entry.originalFilename}
+                    loadingClassName="lembur-evidence-loading"
+                    loadingLabel="Memuat foto..."
+                  />
                 </button>
               ) : (
                 <span className="lembur-doc-icon">DOC</span>
