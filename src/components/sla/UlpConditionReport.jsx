@@ -8,6 +8,7 @@ import {
   correctPrescribedVehiclePlate, getUlpConditionReport, listUlpConditionOverview, saveUlpVehicleCondition, setPrescribedVehiclePlate,
 } from '../../data/ulpConditionRepository.js'
 import { getToolInspectionBundle, listVehicleLastInspections } from '../../data/toolInspectionRepository.js'
+import { toolIssueStatus } from '../../data/toolIssueWorkflow.js'
 import Icon from '../Icon.jsx'
 import UlpToolInspectionMatrix from './UlpToolInspectionMatrix.jsx'
 import UlpToolUnitPanel from './UlpToolUnitPanel.jsx'
@@ -731,12 +732,12 @@ export default function UlpConditionReport({
                 Panduan pengisian
                 <Icon name="chevron-down" size={12} className="uc-details-caret" />
               </summary>
-              <p>Satu baris per alat. Jumlah Baik + Rusak harus sama dengan jumlah kontrak. Jumlah kondisi otomatis mengikuti inspeksi dan serah terima sampai akhir periode yang dipilih. Issue belum selesai tetap dihitung Rusak pada bulan berikutnya. Unit belum diinspeksi mengikuti kondisi awal Baik. Simpan Rekap digunakan untuk catatan dan kondisi kendaraan.</p>
+              <p>Satu baris per alat. Jumlah Baik + Rusak harus sama dengan jumlah kontrak. Jumlah kondisi otomatis mengikuti inspeksi dan serah terima sampai akhir periode yang dipilih. Laporan kerusakan tetap dihitung Rusak sampai K3 mengonfirmasi penerimaan alat pengganti. Unit belum diinspeksi mengikuti kondisi awal Baik. Simpan Rekap digunakan untuk catatan dan kondisi kendaraan.</p>
             </details>
             {canVerifyIssue && selectedOpenIssues.length > 0 && (
               <p className="uc-alert" role="status">
-                Ada {selectedOpenIssues.length} issue unit terbuka saat ini. Jumlah Baik/Rusak dihitung otomatis sesuai periode;
-                issue hanya selesai melalui tombol Serah Terima pada unit terkait.
+                Ada {selectedOpenIssues.length} laporan kerusakan unit yang masih terbuka. Jumlah Baik/Rusak dihitung otomatis sesuai periode;
+                laporan hanya selesai setelah K3 menekan Konfirmasi Penerimaan pada unit terkait.
               </p>
             )}
             <UlpToolInspectionMatrix
@@ -805,15 +806,15 @@ export default function UlpConditionReport({
     </div> : bundle && !bundle.vehicles.length ? <div className="uc-empty"><h3>Kendaraan belum ditetapkan</h3><p>Belum ada kendaraan untuk {unitName} pada {conditionMonthLabel(month)}. Admin UP3 perlu menetapkan kendaraan beserta penugasan dan template alatnya terlebih dahulu.</p></div> : bundle ? <>
       <div className="uc-reference"><div><span>Unit Layanan</span><strong>{unitName}</strong></div><div><span>Periode</span><strong>{conditionMonthLabel(month)}</strong></div><div><span>{historical ? `Riwayat revisi ${historical.revision}` : 'Hasil Pemeriksaan'}</span><Status value={summary.status} /></div></div>
       <div className="uc-summary" aria-live="polite"><div><strong>{summary.vehicleCount}</strong><span>Kendaraan Ditetapkan</span></div><div><strong>{summary.filled}<small>/{summary.total}</small></strong><span>Kondisi Terisi</span></div><div className={summary.failed ? 'uc-summary--danger' : ''}><strong>{summary.failed}</strong><span>Item Perlu Perhatian</span></div><div><strong>{summary.missingPlates}</strong><span>Nopol Belum Dilengkapi</span></div></div>
-      <p className="uc-instruction">Kondisi alat otomatis mengikuti inspeksi dan serah terima. Serah Terima pengganti dengan bukti dihitung sebagai pemeriksaan pada bulan serah terima. Jumlah belum diperiksa dihitung per unit fisik pada bulan yang dipilih; kondisi awal Baik bukan berarti sudah diperiksa.</p>
+      <p className="uc-instruction">Alur kerusakan: K3 melaporkan → Koordinator ULP memverifikasi → Koordinator Area menyetujui dan menyerahkan alat → Koordinator ULP menerima dan menyerahkan kepada K3 → K3 mengonfirmasi penerimaan akhir. Serah Terima pengganti dengan bukti dihitung sebagai pemeriksaan pada bulan penerimaan setelah K3 mengonfirmasi alat diterima. Jumlah belum diperiksa dihitung per unit fisik pada bulan yang dipilih; kondisi awal Baik bukan berarti sudah diperiksa.</p>
       {future && <p className="uc-alert">Periode mendatang hanya untuk melihat penetapan. Nopol dan kondisi belum dapat disimpan dari periode ini.</p>}
       {historical && <p className="uc-alert">Melihat riwayat {timestamp(historical.created_at)}. <button type="button" className="sla-btn" onClick={() => setHistorical(null)}>Kembali ke Laporan Terkini</button></p>}
       {!historical && toolStatus === 'error' && <p className="uc-alert">Rincian inspeksi per unit tidak dapat dimuat: {toolError}</p>}
       {!historical && canVerifyIssue && !selectedVehicle && !focusedToolVehicle && toolBundle.openIssues.length > 0 && (
         <section className="tool-issues">
           <div className="tool-section-heading">
-            <h3>Temuan alat terbuka</h3>
-            <span>{toolBundle.openIssues.length} issue menunggu penggantian</span>
+            <h3>Laporan kerusakan terbuka</h3>
+            <span>{toolBundle.openIssues.length} laporan dalam proses penggantian</span>
           </div>
           <div className="tool-issue-grid">
             {toolBundle.openIssues.map((issue) => {
@@ -825,6 +826,7 @@ export default function UlpConditionReport({
                     <span>{issue.vehicle_label}{issue.plate_display ? ` · ${issue.plate_display}` : ''}</span>
                   </div>
                   <p>{issue.note || 'Kerusakan tercatat; menunggu penggantian.'}</p>
+                  <p className="tool-note"><strong>Status:</strong> {toolIssueStatus(issue)}</p>
                   <div className="tool-issue-actions">
                     <button
                       type="button"

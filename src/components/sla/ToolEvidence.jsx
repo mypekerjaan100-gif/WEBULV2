@@ -44,7 +44,7 @@ export function ageLabel(months) {
 }
 
 export function assetStatus(asset) {
-  if (asset.open_issue) return { tone: 'danger', label: 'Rusak · issue terbuka' }
+  if (asset.open_issue) return { tone: 'danger', label: 'Rusak · laporan terbuka' }
   if (asset.latest_inspection?.condition === 'DAMAGED') return { tone: 'danger', label: 'Rusak' }
   if (asset.latest_inspection?.condition === 'GOOD') return { tone: 'success', label: 'Baik' }
   if (asset.handover?.resolved_at) return { tone: 'success', label: 'Baik · sudah diperiksa' }
@@ -91,7 +91,7 @@ export function PhotoPicker({ files, onChange, disabled }) {
           event.target.value = ''
         }}
       />
-      <span className="tool-muted">Wajib 1–{MAX_PHOTOS} foto. JPG/PNG/WebP, maksimal 12 MB per foto.</span>
+      <span className="tool-muted">Wajib 1–{MAX_PHOTOS} foto. JPG/PNG/WebP; foto dikompres otomatis hingga maksimal 500 KB per foto.</span>
       {files.length > 0 && (
         <ul className="tool-file-list">
           {files.map((file) => <li key={`${file.name}:${file.size}`}>{file.name}</li>)}

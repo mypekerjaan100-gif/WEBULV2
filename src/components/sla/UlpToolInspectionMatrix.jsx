@@ -20,6 +20,8 @@ import {
   uploadToolEvidence,
 } from '../../data/toolInspectionRepository.js'
 import { prepareToolEvidence } from '../../data/toolEvidence.js'
+import { toolIssueStatus } from '../../data/toolIssueWorkflow.js'
+import ToolIssueTimeline from './ToolIssueTimeline.jsx'
 import {
   EvidenceThumbs,
   PhotoPicker,
@@ -98,7 +100,7 @@ function UnitDetailCard({ asset, highlightedIssueId, canViewToolIssues = false }
         </div>
         <div>
           <dt>Sisa masa pakai</dt>
-          <dd>{!issue && asset.remaining_months != null ? ageLabel(Math.max(0, asset.remaining_months)) : issue ? 'Tidak tersedia saat issue terbuka' : 'Belum diketahui'}</dd>
+          <dd>{!issue && asset.remaining_months != null ? ageLabel(Math.max(0, asset.remaining_months)) : issue ? 'Tidak tersedia saat laporan kerusakan terbuka' : 'Belum diketahui'}</dd>
         </div>
       </dl>
       <div className="tool-age-inspection-meta">
@@ -108,6 +110,12 @@ function UnitDetailCard({ asset, highlightedIssueId, canViewToolIssues = false }
       </div>
       {issue?.note && <span className="tool-unit-note">{issue.note}</span>}
       {issue?.damaged_before_life && <span className="tool-warning">Rusak sebelum masa pakai</span>}
+      {issue && (
+        <p className="tool-detail-unit-hint">
+          <Icon name="clock" size={12} /> {toolIssueStatus(issue)}
+        </p>
+      )}
+      {issue && <ToolIssueTimeline issue={issue} compact />}
       <div className="tool-evidence-groups">
         <EvidenceGroup
           label="Bukti inspeksi/kerusakan"
@@ -171,13 +179,7 @@ function UnitInspectionCard({
       {issue && (
         <span className="tool-detail-unit-hint">
           <Icon name="clock" size={12} />
-          {issue.ulp_handed_over_at
-            ? `Diserahkan ke K3 ${formatDateTime(issue.ulp_handed_over_at)} · konfirmasi penerimaan`
-            : issue.area_handed_over_at
-              ? 'Alat pengganti dalam proses Koordinator ULP'
-              : issue.damage_verified_at
-                ? 'Kerusakan terverifikasi · proses Koordinator Area'
-                : 'Menunggu verifikasi Koordinator ULP'}
+          {toolIssueStatus(issue)}
         </span>
       )}
       {(showResolve || showInspect || showReadOnly) && (
@@ -189,7 +191,7 @@ function UnitInspectionCard({
               disabled={submitting || !issue.ulp_handed_over_at}
               onClick={() => onResolve?.(asset)}
             >
-              <Icon name="check-circle" size={12} /> Konfirmasi Diterima
+              <Icon name="check-circle" size={12} /> Konfirmasi Penerimaan
             </button>
           )}
           {showInspect && (
@@ -239,31 +241,7 @@ function ToolHistoryList({ entries = [], assets = [] }) {
                 </div>
                 <span className="tool-history-status">Selesai</span>
               </div>
-              <div className="tool-history-events">
-                <div className="tool-history-event">
-                  <span className="tool-history-event-dot is-danger" />
-                  <div>
-                    <strong>Kerusakan dicatat</strong>
-                    <span>{formatDateTime(entry.opened_at)}</span>
-                  </div>
-                </div>
-                {entry.handover_verified_at && (
-                  <div className="tool-history-event">
-                    <span className="tool-history-event-dot is-warning" />
-                    <div>
-                      <strong>Serah terima diverifikasi</strong>
-                      <span>{formatDateTime(entry.handover_verified_at)} · {entry.handover_verified_by_name || 'Koordinator ULP'}</span>
-                    </div>
-                  </div>
-                )}
-                <div className="tool-history-event">
-                  <span className="tool-history-event-dot is-success" />
-                  <div>
-                    <strong>Alat pengganti diserahterimakan</strong>
-                    <span>{formatDateTime(entry.resolved_at)}{entry.resolved_by_name ? ` · ${entry.resolved_by_name}` : ''}</span>
-                  </div>
-                </div>
-              </div>
+              <ToolIssueTimeline issue={entry} />
               <dl className="tool-history-facts">
                 <div>
                   <dt>Umur saat rusak</dt>
@@ -275,19 +253,6 @@ function ToolHistoryList({ entries = [], assets = [] }) {
                 </div>
               </dl>
               {entry.damaged_before_life && <span className="tool-warning">Rusak sebelum masa pakai</span>}
-              {entry.resolution_note && <p className="tool-history-note">{entry.resolution_note}</p>}
-              <div className="tool-evidence-groups">
-                <EvidenceGroup
-                  label="Bukti kerusakan"
-                  paths={entry.inspection_photo_paths || []}
-                  emptyLabel="Belum ada bukti kerusakan"
-                />
-                <EvidenceGroup
-                  label="Bukti serah terima"
-                  paths={entry.handover_photo_paths || []}
-                  emptyLabel="Belum ada bukti serah terima"
-                />
-              </div>
             </article>
           </li>
         )
@@ -352,7 +317,7 @@ function ToolDetailContent({
         <div className="tool-detail-summary-meta">
           <span><strong>{assets.length}</strong> unit fisik</span>
           <span><strong>{checkedCount}</strong> sudah diperiksa</span>
-          {canViewIssueCounts && <span className={issueCount > 0 ? 'is-warning' : ''}><strong>{issueCount}</strong> issue terbuka</span>}
+          {canViewIssueCounts && <span className={issueCount > 0 ? 'is-warning' : ''}><strong>{issueCount}</strong> laporan terbuka</span>}
         </div>
       </div>
 
@@ -499,7 +464,7 @@ export default function UlpToolInspectionMatrix({
 }) {
   const [editor, setEditor] = useState(null)
   const [inspectForm, setInspectForm] = useState({ condition: 'GOOD', inspectedAt: pontianakInputValue(), note: '', files: [] })
-  const [resolveForm, setResolveForm] = useState({ resolvedAt: pontianakInputValue(), note: 'Alat pengganti telah diterima dari Koordinator ULP.', files: [] })
+  const [resolveForm, setResolveForm] = useState({ resolvedAt: pontianakInputValue(), note: '', files: [] })
   const [formError, setFormError] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [detailModal, setDetailModal] = useState(null)
@@ -579,7 +544,7 @@ export default function UlpToolInspectionMatrix({
     if (!confirmSwitch(asset.id)) return
     const init = {
       resolvedAt: pontianakInputValue(),
-      note: 'Alat pengganti telah diterima dari Koordinator ULP.',
+      note: '',
     }
     editorInitRef.current = init
     setDetailModal(null)
@@ -651,7 +616,7 @@ export default function UlpToolInspectionMatrix({
         photoPaths: paths,
       })
       onMessage?.(result?.issue
-        ? `Kerusakan ${editor.asset.equipment_name} dicatat. Issue terbuka sampai penggantian diserahkan.`
+        ? `Kerusakan ${editor.asset.equipment_name} dicatat. Laporan menunggu verifikasi Koordinator ULP.`
         : `Kondisi ${editor.asset.equipment_name} unit ${editor.asset.asset_sequence} tersimpan sebagai Baik.`)
       setEditor(null)
       await onChanged?.()
@@ -666,9 +631,9 @@ export default function UlpToolInspectionMatrix({
     event.preventDefault()
     if (!editor?.asset?.open_issue?.ulp_handed_over_at) return
     setFormError('')
-    if (!resolveForm.resolvedAt) { setFormError('Tanggal dan waktu penerimaan wajib diisi.'); return }
-    if (!resolveForm.note.trim()) { setFormError('Catatan penerimaan wajib diisi.'); return }
-    if (!resolveForm.files.length) { setFormError('Minimal satu foto penerimaan alat pengganti wajib diunggah.'); return }
+    if (!resolveForm.resolvedAt) { setFormError('Tanggal dan waktu penerimaan akhir wajib diisi.'); return }
+    if (!resolveForm.note.trim()) { setFormError('Catatan penerimaan akhir wajib diisi.'); return }
+    if (!resolveForm.files.length) { setFormError('Minimal satu foto bukti penerimaan alat pengganti wajib diunggah.'); return }
     setSubmitting(true)
     try {
       const issue = editor.asset.open_issue
@@ -690,7 +655,7 @@ export default function UlpToolInspectionMatrix({
         photoPaths: paths,
         expectedRevision: issue.revision,
       })
-      onMessage?.(`Penerimaan ${editor.asset.equipment_name} unit ${editor.asset.asset_sequence} dikonfirmasi. Issue selesai dan alat pengganti menempati unit yang sama.`)
+      onMessage?.(`Penerimaan ${editor.asset.equipment_name} unit ${editor.asset.asset_sequence} dikonfirmasi. Laporan kerusakan selesai; alat pengganti aktif pada unit yang sama dan tercatat sudah diperiksa.`)
       setEditor(null)
       await onChanged?.()
     } catch (submitError) {
@@ -834,7 +799,7 @@ export default function UlpToolInspectionMatrix({
                                 <span><strong>{checkedCount}/{unitAssets.length}</strong> diperiksa</span>
                                 <span><strong>{goodCount}</strong> baik</span>
                                 {canViewIssueCounts && issueCount > 0 && (
-                                  <span className="is-warning"><strong>{issueCount}</strong> issue</span>
+                                  <span className="is-warning"><strong>{issueCount}</strong> laporan</span>
                                 )}
                               </div>
                               <div className="tool-matrix-inspection-actions">
@@ -911,7 +876,7 @@ export default function UlpToolInspectionMatrix({
         title={editor
           ? editor.mode === 'inspect'
             ? `Isi Inspeksi · ${editorItem?.name || editor?.asset.equipment_name || 'Alat'}`
-            : `Konfirmasi Penerimaan Pengganti · ${editorItem?.name || editor?.asset.equipment_name || 'Alat'}`
+            : `Konfirmasi Penerimaan Alat Pengganti · ${editorItem?.name || editor?.asset.equipment_name || 'Alat'}`
           : `Rincian Peralatan · ${detailItem?.name || 'Alat'}${vehicleLabel ? ` · ${vehicleLabel}` : ''}`}
         footer={editor ? (
           <div className="tool-modal-actions">
@@ -921,7 +886,7 @@ export default function UlpToolInspectionMatrix({
               disabled={submitting}
               onClick={editor?.mode === 'inspect' ? submitInspection : submitResolution}
             >
-              {submitting ? 'Menyimpan...' : editor?.mode === 'inspect' ? 'Simpan Inspeksi' : 'Konfirmasi Diterima'}
+              {submitting ? 'Menyimpan...' : editor?.mode === 'inspect' ? 'Simpan Inspeksi' : 'Konfirmasi Penerimaan'}
             </Button>
           </div>
         ) : (
@@ -970,7 +935,8 @@ export default function UlpToolInspectionMatrix({
               </div>
               {inspectForm.condition === 'DAMAGED' && (
                 <Alert tone="warning">
-                  Kondisi Rusak membuka issue. Issue tetap terbuka sampai penggantian diserahkan dengan bukti foto.
+                  Kondisi Rusak membuka laporan kerusakan. Laporan tetap terbuka sampai Koordinator ULP menyerahkan
+                  alat pengganti kepada K3 dan K3 mengonfirmasi penerimaan akhir.
                 </Alert>
               )}
             </form>
@@ -982,27 +948,31 @@ export default function UlpToolInspectionMatrix({
                 <span>Ditemukan {formatDateTime(editor.asset.open_issue?.opened_at)}</span>
                 <span>{agePhrase(editor.asset.open_issue?.age_at_failure_months, 'Umur saat rusak')} · standar {editor.asset.open_issue?.standard_life_months == null ? 'belum diisi' : ageLabel(editor.asset.open_issue.standard_life_months)}</span>
                 {editor.asset.open_issue?.damaged_before_life && <span className="tool-warning">Rusak sebelum masa pakai standar</span>}
-                {editor.asset.open_issue?.note && <span>{editor.asset.open_issue.note}</span>}
               </div>
+              <details className="tool-issue-history-details">
+                <summary>Riwayat tahap sebelumnya</summary>
+                <ToolIssueTimeline issue={editor.asset.open_issue} compact />
+              </details>
               <div className="tool-form-grid">
-                <FormField label="Tanggal & waktu serah terima" required>
+                <FormField label="Tanggal & waktu penerimaan akhir" required>
                   <Input
                     type="datetime-local"
                     value={resolveForm.resolvedAt}
-                    min={editor.asset.open_issue?.opened_at ? pontianakInputValue(new Date(editor.asset.open_issue.opened_at)) : undefined}
+                    min={editor.asset.open_issue?.ulp_handed_over_at ? pontianakInputValue(new Date(editor.asset.open_issue.ulp_handed_over_at)) : undefined}
                     max={pontianakInputValue()}
                     onChange={(event) => setResolveForm((current) => ({ ...current, resolvedAt: event.target.value }))}
                   />
                 </FormField>
-                <FormField label="Catatan serah terima" required>
+                <FormField label="Catatan penerimaan akhir" required>
                   <Input
                     value={resolveForm.note}
                     maxLength={2000}
+                    placeholder="Tuliskan kondisi alat pengganti saat diterima dari Koordinator ULP."
                     onChange={(event) => setResolveForm((current) => ({ ...current, note: event.target.value }))}
                   />
                 </FormField>
               </div>
-              <FormField label="Foto alat pengganti" required>
+              <FormField label="Foto bukti penerimaan alat pengganti" required>
                 <PhotoPicker
                   files={resolveForm.files}
                   disabled={submitting}
@@ -1010,8 +980,9 @@ export default function UlpToolInspectionMatrix({
                 />
               </FormField>
               <Alert tone="info">
-                Waktu serah terima menjadi awal masa pakai alat pengganti dan bukti penyerahan dari K3 ke ULP.
-                Alat pengganti tetap memakai nomor unit yang sama dan tercatat sudah diperiksa.
+                Konfirmasi ini disimpan setelah Anda menerima alat pengganti dari Koordinator ULP. Setelah
+                dikonfirmasi, laporan kerusakan ditutup dan alat pengganti aktif pada nomor unit yang sama,
+                tercatat sudah diperiksa, dan dihitung mulai waktu penerimaan.
               </Alert>
             </form>
           )

@@ -1560,7 +1560,7 @@ export default function SLAPelayananTeknikPage({
           canManage={isSuperAdmin || (isCustomRole && customCanEdit('alat_kendaraan'))}
           canManagePlate={isSuperAdmin || isAdminUlp}
           canInspect={isSuperAdmin || (isCustomRole && customCanEdit('alat_kendaraan'))}
-          canResolveIssue={isSuperAdmin || (isCustomRole && customCanEdit('alat_kendaraan'))}
+          canResolveIssue={isCustomK3 && customCanEdit('alat_kendaraan')}
           units={orgMap.units}
           initialMonth={periodMonth}
           onMonthChange={(month) => setPeriod(periodLabelFromMonth(month))}

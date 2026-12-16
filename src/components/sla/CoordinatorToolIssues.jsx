@@ -1,38 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { advanceToolIssue, listOpenToolIssues, uploadToolEvidence } from '../../data/toolInspectionRepository.js'
 import { prepareToolEvidence } from '../../data/toolEvidence.js'
+import {
+  TOOL_ISSUE_ACTIONS,
+  TOOL_ISSUE_NOTE_MAX,
+  nextToolIssueAction,
+  toolIssueStatus,
+} from '../../data/toolIssueWorkflow.js'
 import { Modal, Button, FormField, Input, Textarea, Alert } from '../ui/Primitives.jsx'
-import { EvidenceThumbs, PhotoPicker, formatDateTime, pontianakInputValue, inputValueToIso } from './ToolEvidence.jsx'
-
-const ACTIONS = {
-  VERIFY_DAMAGE: { title: 'Verifikasi Kerusakan', submit: 'Teruskan ke Koordinator Area', note: 'Hasil pemeriksaan kerusakan', photos: false },
-  AREA_APPROVE: { title: 'Setujui Penggantian', submit: 'Setujui Penggantian', note: 'Catatan persetujuan', photos: false },
-  AREA_HANDOVER: { title: 'Serahkan ke Koordinator ULP', submit: 'Simpan Penyerahan', note: 'Catatan penyerahan', photos: true },
-  ULP_RECEIVE: { title: 'Konfirmasi Penerimaan', submit: 'Konfirmasi Diterima', note: 'Catatan penerimaan', photos: false },
-  ULP_HANDOVER: { title: 'Serahkan ke K3', submit: 'Simpan Penyerahan ke K3', note: 'Catatan penyerahan', photos: true },
-}
-
-const nextAction = (row, mode) => {
-  if (mode === 'area') {
-    if (!row.damage_verified_at) return null
-    if (!row.area_approved_at) return 'AREA_APPROVE'
-    if (!row.area_handed_over_at) return 'AREA_HANDOVER'
-    return null
-  }
-  if (!row.damage_verified_at) return 'VERIFY_DAMAGE'
-  if (row.area_handed_over_at && !row.ulp_received_at) return 'ULP_RECEIVE'
-  if (row.ulp_received_at && !row.ulp_handed_over_at) return 'ULP_HANDOVER'
-  return null
-}
-
-const statusText = (row) => {
-  if (!row.damage_verified_at) return 'Menunggu verifikasi Koordinator ULP'
-  if (!row.area_approved_at) return 'Menunggu persetujuan Koordinator Area'
-  if (!row.area_handed_over_at) return 'Disetujui · menunggu penyerahan Koordinator Area'
-  if (!row.ulp_received_at) return 'Menunggu penerimaan Koordinator ULP'
-  if (!row.ulp_handed_over_at) return 'Diterima ULP · menunggu penyerahan ke K3'
-  return 'Menunggu konfirmasi penerimaan akhir oleh K3'
-}
+import { PhotoPicker, formatDateTime, pontianakInputValue, inputValueToIso } from './ToolEvidence.jsx'
+import ToolIssueTimeline from './ToolIssueTimeline.jsx'
 
 export default function CoordinatorToolIssues({ contractId, up3Id, ulpId, units, mode = 'ulp', reloadToken, onChanged }) {
   const [rows, setRows] = useState([])
@@ -46,21 +23,23 @@ export default function CoordinatorToolIssues({ contractId, up3Id, ulpId, units,
   useEffect(() => {
     let active = true
     setLoading(true); setError(''); setRows([])
-    const timeout = setTimeout(() => { if (active) { active = false; setLoading(false); setError('Pemeriksaan issue melebihi batas waktu. Muat ulang.') } }, 15000)
+    const timeout = setTimeout(() => { if (active) { active = false; setLoading(false); setError('Pemeriksaan laporan kerusakan melebihi batas waktu. Muat ulang.') } }, 15000)
     listOpenToolIssues({ contractId, up3Id }).then((data) => { if (active) setRows(data) })
       .catch((e) => { if (active) setError(e.message) })
       .finally(() => { clearTimeout(timeout); if (active) setLoading(false) })
     return () => { active = false; clearTimeout(timeout) }
   }, [contractId, up3Id, reload, reloadToken])
-  const visible = rows.filter((row) => !ulpId || row.ulp_id === ulpId)
+  const visible = rows.filter((row) => mode === 'area' || !ulpId || row.ulp_id === ulpId)
   const openForm = (row, action) => {
     setForm({ row, action, time: pontianakInputValue(), note: '', files: [] })
     setFormError('')
   }
   const save = async () => {
     if (!form || lock.current) return
-    const config = ACTIONS[form.action]
-    if (!form.time) { setFormError('Waktu wajib diisi.'); return }
+    const config = TOOL_ISSUE_ACTIONS[form.action]
+    if (!config) return
+    if (!form.time) { setFormError('Tanggal dan waktu tahap wajib diisi.'); return }
+    if (!form.note.trim()) { setFormError(`${config.noteLabel} wajib diisi.`); return }
     if (config.photos && !form.files.length) { setFormError('Minimal satu foto bukti wajib diunggah.'); return }
     lock.current = true; setBusy(true); setFormError('')
     try {
@@ -83,44 +62,54 @@ export default function CoordinatorToolIssues({ contractId, up3Id, ulpId, units,
     } catch (e) { setFormError(e.message) }
     finally { lock.current = false; setBusy(false) }
   }
-  const config = form ? ACTIONS[form.action] : null
+  const config = form ? TOOL_ISSUE_ACTIONS[form.action] : null
+  const minTime = form && config?.minField && form.row?.[config.minField]
+    ? pontianakInputValue(new Date(form.row[config.minField]))
+    : undefined
   return <section className="tool-issues">
     <div className="tool-section-heading"><div className="tool-issue-heading"><h3>Alur Penggantian Alat</h3></div>
       <Button variant="secondary" size="small" disabled={loading || busy} onClick={() => setReload((value) => value + 1)}>Muat ulang</Button>
     </div>
     <p className="tool-muted">{mode === 'area'
-      ? 'Koordinator Area menyetujui penggantian dan mencatat penyerahan alat kepada Koordinator ULP.'
-      : 'Koordinator ULP memverifikasi kerusakan, menerima alat dari Koordinator Area, lalu menyerahkannya kepada K3.'}</p>
-    {loading ? <p role="status">Memuat issue...</p> : error ? <Alert tone="danger">{error}</Alert> : <>
-      <p>{visible.length} issue terbuka</p>
+      ? 'Koordinator Area menyetujui penggantian lalu mencatat penyerahan alat pengganti kepada Koordinator ULP sebagai tahap terpisah.'
+      : 'Koordinator ULP memverifikasi kerusakan, mengonfirmasi penerimaan alat dari Koordinator Area, lalu mencatat penyerahan kepada K3.'}</p>
+    <p className="tool-muted">Urutan: K3 melaporkan kerusakan → Koordinator ULP memverifikasi → Koordinator Area menyetujui dan menyerahkan alat → Koordinator ULP menerima dan menyerahkan kepada K3 → K3 mengonfirmasi penerimaan akhir.</p>
+    {loading ? <p role="status">Memuat laporan kerusakan...</p> : error ? <Alert tone="danger">{error}</Alert> : <>
+      <p>{visible.length} laporan kerusakan terbuka</p>
       <div className="tool-issue-grid">{visible.map((row) => {
-        const action = nextAction(row, mode)
+        const action = nextToolIssueAction(row, mode)
+        const actionConfig = action ? TOOL_ISSUE_ACTIONS[action] : null
         return <article className="tool-issue-card" key={row.id}>
           <strong>{row.equipment_name}</strong>
           <span>{units.find((unit) => unit.uuid === row.ulp_id)?.displayName || row.ulp_id?.slice(0, 8)} · {row.vehicle_label} · {row.plate_display || 'Nopol belum diisi'}</span>
-          {row.note && <p>{row.note}</p>}
+          <p className="tool-note"><strong>Status:</strong> {toolIssueStatus(row)}</p>
           <span>Dilaporkan {formatDateTime(row.opened_at)}</span>
-          <EvidenceThumbs paths={row.damage_photo_paths || []} />
-          <p className="tool-note"><strong>Status:</strong> {statusText(row)}</p>
-          {row.damage_verified_at && <p className="tool-note">Verifikasi ULP: {formatDateTime(row.damage_verified_at)} · {row.damage_verified_by_name || 'Koordinator ULP'}{row.damage_verification_note ? ` · ${row.damage_verification_note}` : ''}</p>}
-          {row.area_approved_at && <p className="tool-note">Persetujuan Area: {formatDateTime(row.area_approved_at)} · {row.area_approved_by_name || 'Koordinator Area'}</p>}
-          {row.area_handed_over_at && <><p className="tool-note">Diserahkan Area: {formatDateTime(row.area_handed_over_at)} · {row.area_handed_over_by_name || 'Koordinator Area'}</p><EvidenceThumbs paths={row.area_handover_photo_paths || []} /></>}
-          {row.ulp_received_at && <p className="tool-note">Diterima ULP: {formatDateTime(row.ulp_received_at)} · {row.ulp_received_by_name || 'Koordinator ULP'}</p>}
-          {row.ulp_handed_over_at && <><p className="tool-note">Diserahkan ke K3: {formatDateTime(row.ulp_handed_over_at)} · {row.ulp_handed_over_by_name || 'Koordinator ULP'}</p><EvidenceThumbs paths={row.ulp_handover_photo_paths || []} /></>}
-          {action && <Button variant="primary" size="small" onClick={() => openForm(row, action)}>{ACTIONS[action].submit}</Button>}
+          <ToolIssueTimeline issue={row} compact />
+          {action && <Button variant="primary" size="small" onClick={() => openForm(row, action)}>{actionConfig.cardLabel}</Button>}
         </article>
       })}</div>
-      {!visible.length && <p>Tidak ada issue terbuka pada scope ini.</p>}
+      {!visible.length && <p>Tidak ada laporan kerusakan terbuka pada scope ini.</p>}
     </>}
-    <Modal open={Boolean(form)} onClose={() => { if (!busy) setForm(null) }} title={config?.title || 'Proses Issue'} dismissDisabled={busy} footer={<>
+    <Modal open={Boolean(form)} onClose={() => { if (!busy) setForm(null) }} title={config?.title || 'Proses Laporan Kerusakan'} dismissDisabled={busy} footer={<>
       <Button variant="ghost" disabled={busy} onClick={() => setForm(null)}>Batal</Button>
-      <Button variant="primary" disabled={busy || !form?.time || (config?.photos && !form?.files.length)} onClick={save}>{busy ? 'Menyimpan...' : config?.submit}</Button>
+      <Button variant="primary" disabled={busy || !form?.time || !form?.note?.trim() || (config?.photos && !form?.files?.length)} onClick={save}>{busy ? 'Menyimpan...' : config?.submit}</Button>
     </>}>
       {formError && <Alert tone="danger">{formError}</Alert>}
-      <p>{form?.row.equipment_name} · {form?.row.vehicle_label}</p>
-      <FormField label="Waktu" required><Input type="datetime-local" value={form?.time || ''} min={form ? pontianakInputValue(new Date(form.row.opened_at)) : undefined} max={pontianakInputValue()} onChange={(event) => setForm((old) => ({ ...old, time: event.target.value }))} /></FormField>
-      <FormField label={config?.note || 'Catatan'}><Textarea value={form?.note || ''} maxLength={2000} onChange={(event) => setForm((old) => ({ ...old, note: event.target.value }))} /></FormField>
-      {config?.photos && <FormField label="Foto bukti" required><PhotoPicker files={form?.files || []} disabled={busy} onChange={(files) => setForm((old) => ({ ...old, files }))} /></FormField>}
+      <p>{form?.row.equipment_name} · {form?.row.vehicle_label}{form?.row.plate_display ? ` · ${form.row.plate_display}` : ''}</p>
+      {config?.help && <Alert tone="info">{config.help}</Alert>}
+      {form?.row && (
+        <details className="tool-issue-history-details">
+          <summary>Riwayat tahap sebelumnya</summary>
+          <ToolIssueTimeline issue={form.row} compact />
+        </details>
+      )}
+      <FormField label={config?.timeLabel || 'Tanggal & waktu'} required>
+        <Input type="datetime-local" value={form?.time || ''} min={minTime} max={pontianakInputValue()} onChange={(event) => setForm((old) => ({ ...old, time: event.target.value }))} />
+      </FormField>
+      <FormField label={config?.noteLabel || 'Catatan'} required>
+        <Textarea rows={3} value={form?.note || ''} maxLength={TOOL_ISSUE_NOTE_MAX} required placeholder={config?.placeholder || ''} onChange={(event) => setForm((old) => ({ ...old, note: event.target.value }))} />
+      </FormField>
+      {config?.photos && <FormField label={config?.photoLabel || 'Foto bukti'} required><PhotoPicker files={form?.files || []} disabled={busy} onChange={(files) => setForm((old) => ({ ...old, files }))} /></FormField>}
     </Modal>
   </section>
 }

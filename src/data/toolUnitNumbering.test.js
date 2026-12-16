@@ -53,16 +53,16 @@ assert(
   'Serah Terima harus membuat unit pengganti berstatus sudah diperiksa',
 )
 assert(
-  matrix.includes('Alat pengganti · mulai pakai'),
-  'Rincian unit harus menampilkan waktu mulai alat pengganti',
+  matrix.includes('alat pengganti aktif pada unit yang sama'),
+  'Pesan konfirmasi harus menyebut nomor unit tetap',
 )
 assert(
-  matrix.includes('Alat pengganti menempati unit ${editor.asset.asset_sequence} yang sama'),
-  'Pesan serah terima harus menyebut nomor unit tetap',
+  matrix.includes('alat pengganti aktif pada nomor unit yang sama'),
+  'Form konfirmasi harus menjelaskan nomor unit tetap',
 )
 assert(
-  matrix.includes('Alat pengganti tetap memakai nomor unit yang sama'),
-  'Form serah terima harus menjelaskan nomor unit tetap',
+  matrix.includes('dihitung mulai waktu penerimaan'),
+  'Form konfirmasi harus menjelaskan awal masa pakai pengganti',
 )
 
 console.log(`toolUnitNumbering.test.js: ${passed} assertions passed`)

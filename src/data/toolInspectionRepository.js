@@ -21,19 +21,8 @@ export async function getToolInspectionBundle({ contractId, up3Id, ulpId }) {
     ...scope({ contractId, up3Id }),
     p_ulp_id: ulpId,
   })
-  const issueIds = [...new Set((data?.vehicles ?? []).flatMap((vehicle) => (
-    (vehicle.assets ?? []).map((asset) => asset.open_issue?.id).filter(Boolean)
-  )))]
-  const workflows = new Map((await Promise.all(issueIds.map(async (id) => (
-    [id, await rpc('ops_get_tool_issue_workflow', { p_issue_id: id })]
-  )))).map(([id, workflow]) => [String(id), workflow]))
   return {
-    vehicles: (data?.vehicles ?? []).map((vehicle) => ({
-      ...vehicle,
-      assets: (vehicle.assets ?? []).map((asset) => asset.open_issue
-        ? { ...asset, open_issue: { ...asset.open_issue, ...(workflows.get(String(asset.open_issue.id)) ?? {}) } }
-        : asset),
-    })),
+    vehicles: data?.vehicles ?? [],
     history: data?.history ?? [],
     openIssues: data?.open_issues ?? [],
   }
