@@ -255,8 +255,8 @@ assert(/@media \(max-width: 720px\)\s*\{\s*\.vehicle-result-grid\s*\{\s*grid-tem
 assert(/\.vehicle-photo-slot-frame\s*\{[^}]*height: 92px;/.test(style), 'Ukuran preview form unggah tidak boleh ikut berubah')
 
 assert(report.includes('VehicleInspectionModal'), 'Modal inspeksi kendaraan harus dirender di detail kendaraan')
-assert(report.includes('listVehicleLastInspections'), 'Inspeksi terakhir harus dimuat per scope ULP')
-assert(report.includes('Belum ada inspeksi pada ${conditionMonthLabel(month)}'), 'Keterangan belum diinspeksi harus sesuai periode')
+assert(report.includes('listVehicleWeekInspections'), 'Inspeksi terakhir harus dimuat per scope ULP dan pekan')
+assert(report.includes('Belum ada inspeksi pada pekan ${weekLabel(weekStart)}'), 'Keterangan belum diinspeksi harus sesuai pekan')
 assert(report.includes('Inspeksi Kendaraan'), 'Tombol inspeksi kendaraan hilang')
 assert(report.includes('camera'), 'Ikon kamera inspeksi hilang')
 assert(report.includes('vehicleInspectionBusy'), 'Status modal inspeksi kendaraan harus digabung ke editor state halaman')

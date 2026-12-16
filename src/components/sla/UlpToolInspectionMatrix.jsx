@@ -21,6 +21,7 @@ import {
   assetPeriodEvidence,
   summarizeAssetCoverage,
 } from '../../data/toolInspectionCoverage.js'
+import { weekLabel } from '../../data/inspectionWeek.js'
 import {
   resolveToolIssue,
   submitToolInspection,
@@ -187,15 +188,17 @@ function UnitInspectionCard({
 }) {
   const underlyingIssue = asset.open_issue
   const issue = canViewToolIssues ? underlyingIssue : null
+  const periodInspection = periodEvidence?.inspection || null
   const status = assetStatus(issue ? asset : { ...asset, open_issue: null })
-  const checkedAt = asset.latest_inspection?.inspected_at || asset.handover?.resolved_at
+  const checkedAt = periodInspection?.inspected_at || asset.latest_inspection?.inspected_at || asset.handover?.resolved_at
+  const inspectedByName = periodInspection?.inspected_by_name || asset.latest_inspection?.inspected_by_name
   const highlighted = issue && String(issue.id) === String(highlightedIssueId)
   const showResolve = Boolean(issue && canResolveIssue && !future)
   const showInspect = Boolean(!underlyingIssue && canInspect && canViewToolIssues && !future)
   const showReadOnly = Boolean(!underlyingIssue && !canInspect)
   const hasMeta = Boolean(
-    asset.latest_inspection?.inspected_by_name
-      || (!asset.latest_inspection && asset.handover?.resolved_at),
+    inspectedByName
+      || (!periodInspection && !asset.latest_inspection && asset.handover?.resolved_at),
   )
 
   return (
@@ -218,8 +221,8 @@ function UnitInspectionCard({
       </div>
       {hasMeta && (
         <div className="tool-detail-unit-meta">
-          {asset.latest_inspection?.inspected_by_name && <span>oleh {asset.latest_inspection.inspected_by_name}</span>}
-          {!asset.latest_inspection && asset.handover?.resolved_at && (
+          {inspectedByName && <span>oleh {inspectedByName}</span>}
+          {!periodInspection && !asset.latest_inspection && asset.handover?.resolved_at && (
             <span>Serah terima oleh {asset.handover.resolved_by_name || 'petugas'}</span>
           )}
         </div>
@@ -346,13 +349,14 @@ function ToolDetailContent({
   future = false,
   submitting = false,
   highlightedIssueId = null,
+  weekStart = null,
   onInspect,
   onResolve,
 }) {
   const periodMonth = month || currentConditionMonth()
-  const periodLabel = conditionMonthLabel(periodMonth)
-  const coverageById = new Map(assets.map((asset) => [String(asset.id), assetPeriodCoverage(asset, periodMonth)]))
-  const evidenceById = new Map(assets.map((asset) => [String(asset.id), assetPeriodEvidence(asset, periodMonth)]))
+  const periodLabel = weekStart ? weekLabel(weekStart) : conditionMonthLabel(periodMonth)
+  const coverageById = new Map(assets.map((asset) => [String(asset.id), assetPeriodCoverage(asset, periodMonth, weekStart)]))
+  const evidenceById = new Map(assets.map((asset) => [String(asset.id), assetPeriodEvidence(asset, periodMonth, weekStart)]))
   const presentAssets = assets.filter((asset) => coverageById.get(String(asset.id))?.present !== false)
   const coveredAssets = presentAssets.filter((asset) => coverageById.get(String(asset.id))?.covered)
   const uncheckedAssets = presentAssets.filter((asset) => !coverageById.get(String(asset.id))?.covered)
@@ -391,7 +395,11 @@ function ToolDetailContent({
         <div>
           <span className="tool-detail-eyebrow">Informasi alat</span>
           <strong>{item.unit}{item.specification ? ` · ${item.specification}` : ''}</strong>
-          <span>Status inspeksi mengikuti periode {periodLabel}. Serah terima alat pengganti dihitung sudah diinspeksi pada bulannya.</span>
+          <span>
+            {weekStart
+              ? `Status inspeksi mengikuti pekan ${periodLabel}. Serah terima alat pengganti tidak menggantikan inspeksi mingguan.`
+              : `Status inspeksi mengikuti periode ${periodLabel}. Serah terima alat pengganti dihitung sudah diinspeksi pada bulannya.`}
+          </span>
         </div>
         <div className="tool-detail-summary-meta">
           <span><strong>{presentAssets.length}</strong> unit fisik</span>
@@ -541,6 +549,7 @@ export default function UlpToolInspectionMatrix({
   isDefaultVehicle = false,
   vehicleLabel = '',
   month,
+  weekStart = null,
   contractUuid,
   up3Uuid,
   ulpId,
@@ -562,10 +571,10 @@ export default function UlpToolInspectionMatrix({
   const editorInitRef = useRef(null)
   const columnCount = showInspections ? 8 : 7
   const periodMonth = month || currentConditionMonth()
-  const periodLabel = conditionMonthLabel(periodMonth)
+  const periodLabel = weekStart ? weekLabel(weekStart) : conditionMonthLabel(periodMonth)
   const coverageSummary = useMemo(
-    () => summarizeAssetCoverage(assets, periodMonth),
-    [assets, periodMonth],
+    () => summarizeAssetCoverage(assets, periodMonth, weekStart),
+    [assets, periodMonth, weekStart],
   )
   const coverageByAsset = useMemo(
     () => new Map(coverageSummary.rows.map(({ asset, coverage }) => [String(asset.id), coverage])),
@@ -787,7 +796,9 @@ export default function UlpToolInspectionMatrix({
             </span>
             <span className="tool-inspection-overview-hint">
               {inspectionStatus === 'ready'
-                ? `Unit fisik dihitung sekali. Inspeksi atau serah terima alat pengganti pada ${periodLabel} dihitung sudah diinspeksi. Klik angka untuk menyaring daftar alat.`
+                ? (weekStart
+                  ? `Unit fisik dihitung sekali per pekan. Inspeksi pada pekan ${periodLabel} dihitung sudah diinspeksi; serah terima pengganti tidak menggantikan inspeksi mingguan. Klik angka untuk menyaring daftar alat.`
+                  : `Unit fisik dihitung sekali. Inspeksi atau serah terima alat pengganti pada ${periodLabel} dihitung sudah diinspeksi. Klik angka untuk menyaring daftar alat.`)
                 : inspectionStatus === 'error'
                   ? 'Ringkasan inspeksi tidak tersedia.'
                   : 'Memuat ringkasan inspeksi…'}
@@ -1167,6 +1178,7 @@ export default function UlpToolInspectionMatrix({
           <ToolDetailContent
             item={detailItem}
             month={periodMonth}
+            weekStart={weekStart}
             assets={detailAssets}
             history={detailHistory}
             activeTab={detailModal?.tab || 'units'}

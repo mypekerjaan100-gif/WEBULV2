@@ -1,6 +1,8 @@
 import { currentConditionMonth } from './ulpConditionDomain.js'
+import { currentWeekStart } from './inspectionWeek.js'
 
 const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 
 export function inspectionMonthBounds(month) {
   const normalized = MONTH_PATTERN.test(month || '') ? month : currentConditionMonth()
@@ -14,21 +16,37 @@ export function inspectionMonthBounds(month) {
   }
 }
 
+export function inspectionWeekBounds(weekStart) {
+  const normalized = DATE_PATTERN.test(weekStart || '') ? weekStart : currentWeekStart()
+  const [year, month, day] = normalized.split('-').map(Number)
+  const nextDate = new Date(Date.UTC(year, month - 1, day + 7))
+  const next = `${nextDate.getUTCFullYear()}-${String(nextDate.getUTCMonth() + 1).padStart(2, '0')}-${String(nextDate.getUTCDate()).padStart(2, '0')}`
+  return {
+    weekStart: normalized,
+    start: new Date(`${normalized}T00:00:00+07:00`),
+    end: new Date(`${next}T00:00:00+07:00`),
+  }
+}
+
 function withinPeriod(value, bounds) {
   if (!value) return false
   const time = new Date(value).getTime()
   return Number.isFinite(time) && time >= bounds.start.getTime() && time < bounds.end.getTime()
 }
 
-export function assetPeriodCoverage(asset, month) {
-  const bounds = inspectionMonthBounds(month)
+export function assetPeriodCoverage(asset, month, weekStart = null, options = {}) {
+  const bounds = weekStart ? inspectionWeekBounds(weekStart) : inspectionMonthBounds(month)
+  const includeHandover = options.includeHandover ?? !weekStart
   const period = asset?.period_coverage
   if (period && typeof period === 'object') {
     const present = period.present !== false
     const inspectedInPeriod = Boolean(period.inspected_in_period)
     const handedOverInPeriod = Boolean(period.handed_over_in_period)
-    const covered = present && (inspectedInPeriod || handedOverInPeriod)
-    const times = [period.last_inspection_at, period.last_handover_at]
+    const covered = present && (inspectedInPeriod || (includeHandover && handedOverInPeriod))
+    const times = [
+      inspectedInPeriod ? period.last_inspection_at : null,
+      includeHandover && handedOverInPeriod ? period.last_handover_at : null,
+    ]
       .map((value) => (value ? new Date(value).getTime() : Number.NaN))
       .filter(Number.isFinite)
     return {
@@ -42,7 +60,7 @@ export function assetPeriodCoverage(asset, month) {
   const commissionedAt = asset?.commissioned_at ? new Date(asset.commissioned_at).getTime() : Number.NaN
   const present = !(Number.isFinite(commissionedAt) && commissionedAt >= bounds.end.getTime())
   const inspectedInPeriod = withinPeriod(asset?.latest_inspection?.inspected_at, bounds)
-  const handedOverInPeriod = withinPeriod(asset?.handover?.resolved_at, bounds)
+  const handedOverInPeriod = includeHandover && withinPeriod(asset?.handover?.resolved_at, bounds)
   const covered = present && (inspectedInPeriod || handedOverInPeriod)
   const coveredTimes = []
   if (inspectedInPeriod) coveredTimes.push(new Date(asset.latest_inspection.inspected_at).getTime())
@@ -55,8 +73,8 @@ export function assetPeriodCoverage(asset, month) {
   }
 }
 
-export function assetPeriodEvidence(asset, month) {
-  const bounds = inspectionMonthBounds(month)
+export function assetPeriodEvidence(asset, month, weekStart = null) {
+  const bounds = weekStart ? inspectionWeekBounds(weekStart) : inspectionMonthBounds(month)
   const period = asset?.period_coverage
   if (period && typeof period === 'object') {
     const inspectionFromPeriod = period.inspection && typeof period.inspection === 'object'
@@ -88,13 +106,17 @@ export function assetPeriodEvidence(asset, month) {
   }
 }
 
-export function summarizeAssetCoverage(assets = [], month) {
-  const bounds = inspectionMonthBounds(month)
-  const rows = assets.map((asset) => ({ asset, coverage: assetPeriodCoverage(asset, bounds.month) }))
+export function summarizeAssetCoverage(assets = [], month, weekStart = null) {
+  const bounds = weekStart ? inspectionWeekBounds(weekStart) : inspectionMonthBounds(month)
+  const rows = assets.map((asset) => ({
+    asset,
+    coverage: assetPeriodCoverage(asset, month, weekStart, { includeHandover: !weekStart }),
+  }))
   const presentRows = rows.filter((row) => row.coverage.present)
   const inspected = presentRows.filter((row) => row.coverage.covered).length
   return {
-    month: bounds.month,
+    month: bounds.month ?? month,
+    weekStart: weekStart || null,
     total: presentRows.length,
     inspected,
     uninspected: presentRows.length - inspected,

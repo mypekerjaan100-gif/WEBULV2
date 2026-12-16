@@ -58,6 +58,13 @@ try {
       export const resolveToolIssue=async()=>({});
       export const submitToolInspection=async()=>({});
       export const listVehicleLastInspections=async()=>[];
+      export const listVehicleWeekInspections=async()=>[];
+      export const getInspectionWeekOverview=async()=>window.fixtureWeekOverview();
+      export const getInspectionWeekUlp=async()=>({
+        ulp_id:'ulp-1', tool_total:1, tool_inspected:0, tool_uninspected:1,
+        vehicle_total:1, vehicle_inspected:0, vehicle_uninspected:1,
+        vehicles:[{ vehicle_id:'vehicle-1', tool_total:1, tool_inspected:0, tool_uninspected:1, vehicle_inspected:false }],
+      });
       export const submitVehicleInspection=async()=>({});
       export const uploadVehicleInspectionPhoto=async()=> 'vehicle.jpg';
       export const getVehicleInspectionPhotoUrl=async()=> '';
@@ -81,6 +88,10 @@ try {
     window.fixtureOverview = () => [{
       ulp_id: 'ulp-1', vehicle_count: 1, missing_plates: 0, filled_count: 2, items_count: 2, report_status: 'compliant',
       inspection_total: 10, inspection_inspected: 4, inspection_uninspected: 6,
+    }]
+    window.fixtureWeekOverview = () => [{
+      ulp_id: 'ulp-1', tool_total: 10, tool_inspected: 4, tool_uninspected: 6,
+      vehicle_total: 1, vehicle_inspected: 1, vehicle_uninspected: 0,
     }]
     window.fixtureReport = () => ({
       report: null,
@@ -107,8 +118,12 @@ try {
   assert.match(await root.innerText(), /Kelengkapan Rekap/, 'Kolom kelengkapan rekap harus berlabel jelas')
   assert.match(await root.innerText(), /Inspeksi Alat/, 'Kolom inspeksi alat harus tampil di halaman awal')
   assert.doesNotMatch(await root.innerText(), /Nopol Belum Diisi/, 'Kolom nopol belum diisi tidak perlu tampil di ringkasan')
-  assert.match(await root.innerText(), /4\s*selesai\s*·\s*6\s*belum/, 'Ringkasan inspeksi ULP harus ringkas: selesai · belum')
-  assert.match(await root.locator('.uc-inspection-counts').getAttribute('title'), /4 dari 10 unit fisik alat sudah diinspeksi/, 'Rincian total unit tetap tersedia pada tooltip')
+  await root.locator('.uc-inspection-counts').first().waitFor()
+  const overviewText = await root.innerText()
+  assert.match(overviewText, /Inspeksi Kendaraan/, 'Kolom inspeksi kendaraan pekan harus tampil')
+  assert.match(overviewText, /4\s*selesai\s*·\s*6\s*belum/, 'Ringkasan inspeksi alat pekan harus ringkas: selesai · belum')
+  assert.match(overviewText, /1\s*selesai\s*·\s*0\s*belum/, 'Ringkasan inspeksi kendaraan pekan harus ringkas: selesai · belum')
+  assert.match(await root.locator('.uc-inspection-counts').first().getAttribute('title'), /4 dari 10 unit fisik alat sudah diinspeksi · pekan/, 'Rincian total unit pekan tetap tersedia pada tooltip')
   assert.equal(await root.getByRole('button', { name: 'Kembali ke Alat & Kendaraan', exact: true }).count(), 0, 'Overview Semua ULP tidak perlu tombol kembali')
 
   await root.getByRole('button', { name: 'Lihat Laporan', exact: true }).click()

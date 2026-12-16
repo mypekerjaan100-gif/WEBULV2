@@ -16,20 +16,28 @@ async function rpc(name, parameters) {
 
 const scope = ({ contractId, up3Id }) => ({ p_contract_id: contractId, p_up3_id: up3Id })
 
-export async function getToolInspectionBundle({ contractId, up3Id, ulpId, month }) {
-  if (month && !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new Error('Periode inspeksi tidak valid.')
-  const [data, coverage] = await Promise.all([
-    rpc('ops_get_tool_inspection_bundle', {
+export async function getToolInspectionBundle({ contractId, up3Id, ulpId, month, weekStart = null }) {
+  if (weekStart && !/^\d{4}-\d{2}-\d{2}$/.test(weekStart)) throw new Error('Pekan inspeksi tidak valid.')
+  if (!weekStart && month && !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new Error('Periode inspeksi tidak valid.')
+  const coverageRequest = weekStart
+    ? rpc('ops_get_tool_inspection_week_coverage', {
       ...scope({ contractId, up3Id }),
       p_ulp_id: ulpId,
-    }),
-    month
+      p_week_start: weekStart,
+    })
+    : month
       ? rpc('ops_get_tool_inspection_period_coverage', {
         ...scope({ contractId, up3Id }),
         p_ulp_id: ulpId,
         p_period_month: `${month}-01`,
       })
-      : Promise.resolve([]),
+      : Promise.resolve([])
+  const [data, coverage] = await Promise.all([
+    rpc('ops_get_tool_inspection_bundle', {
+      ...scope({ contractId, up3Id }),
+      p_ulp_id: ulpId,
+    }),
+    coverageRequest,
   ])
   const coverageByAsset = new Map((coverage ?? []).map((row) => [String(row.asset_id), row]))
   return {
@@ -43,6 +51,34 @@ export async function getToolInspectionBundle({ contractId, up3Id, ulpId, month 
     history: data?.history ?? [],
     openIssues: data?.open_issues ?? [],
   }
+}
+
+export async function getInspectionWeekOverview({ contractId, up3Id, weekStart }) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(weekStart ?? '')) throw new Error('Pekan inspeksi tidak valid.')
+  const data = await rpc('ops_get_inspection_week_overview', {
+    ...scope({ contractId, up3Id }),
+    p_week_start: weekStart,
+  })
+  return data ?? []
+}
+
+export async function getInspectionWeekUlp({ contractId, up3Id, ulpId, weekStart }) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(weekStart ?? '')) throw new Error('Pekan inspeksi tidak valid.')
+  return rpc('ops_get_inspection_week_ulp', {
+    ...scope({ contractId, up3Id }),
+    p_ulp_id: ulpId,
+    p_week_start: weekStart,
+  })
+}
+
+export async function listVehicleWeekInspections({ contractId, up3Id, ulpId, weekStart }) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(weekStart ?? '')) throw new Error('Pekan inspeksi tidak valid.')
+  const data = await rpc('ops_get_vehicle_week_inspections', {
+    ...scope({ contractId, up3Id }),
+    p_ulp_id: ulpId,
+    p_week_start: weekStart,
+  })
+  return data ?? []
 }
 
 export async function submitToolInspection({ assetId, inspectedAt, condition, note, photoPaths }) {

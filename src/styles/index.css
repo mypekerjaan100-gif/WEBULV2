@@ -11386,7 +11386,32 @@ button.lembur-profile-thumb > img { display: block; width: 100%; height: 100%; o
 .uc-section-title h3 { margin: 0; font-size: 15px; }
 .uc-section-title > span { color: var(--color-text-muted); font-size: 11px; }
 .uc-overview, .uc-admin { display: grid; gap: 16px; }
-.uc-table--overview { min-width: 680px; }
+.uc-table--overview { min-width: 880px; }
+.uc-week-field select { width: 205px; }
+.uc-week-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--surface-subtle);
+  font-size: 11px;
+  line-height: 1.45;
+}
+.uc-week-summary > strong {
+  color: var(--color-heading);
+  font-size: 12px;
+}
+.uc-week-summary > span { color: var(--color-text-muted); }
+.uc-week-summary b {
+  color: var(--color-text);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.uc-week-summary .is-warning,
+.uc-week-summary .is-warning b { color: var(--tone-warning-text); }
 .uc-inspection-cell { min-width: 150px; }
 .uc-inspection-counts {
   display: flex;
