@@ -169,7 +169,7 @@ export default function UlpConditionReport({
     }
     setToolStatus('loading')
     setToolError('')
-    getToolInspectionBundle({ contractId: contractUuid, up3Id: up3Uuid, ulpId })
+    getToolInspectionBundle({ contractId: contractUuid, up3Id: up3Uuid, ulpId, month })
       .then((data) => {
         if (!active) return
         setToolBundle(data)
@@ -182,7 +182,7 @@ export default function UlpConditionReport({
         setToolStatus('error')
       })
     return () => { active = false }
-  }, [contractUuid, up3Uuid, ulpId, isOverview, toolReloadToken])
+  }, [contractUuid, up3Uuid, ulpId, isOverview, toolReloadToken, month])
 
   useEffect(() => {
     let active = true
@@ -754,6 +754,7 @@ export default function UlpConditionReport({
               inspectionStatus={toolStatus}
               isDefaultVehicle={selectedIsDefault && !vehicleItemsDirty}
               vehicleLabel={selectedVehicle.plate_display || selectedVehicle.label}
+              month={month}
               contractUuid={contractUuid}
               up3Uuid={up3Uuid}
               ulpId={ulpId}

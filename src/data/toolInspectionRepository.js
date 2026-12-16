@@ -16,13 +16,30 @@ async function rpc(name, parameters) {
 
 const scope = ({ contractId, up3Id }) => ({ p_contract_id: contractId, p_up3_id: up3Id })
 
-export async function getToolInspectionBundle({ contractId, up3Id, ulpId }) {
-  const data = await rpc('ops_get_tool_inspection_bundle', {
-    ...scope({ contractId, up3Id }),
-    p_ulp_id: ulpId,
-  })
+export async function getToolInspectionBundle({ contractId, up3Id, ulpId, month }) {
+  if (month && !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new Error('Periode inspeksi tidak valid.')
+  const [data, coverage] = await Promise.all([
+    rpc('ops_get_tool_inspection_bundle', {
+      ...scope({ contractId, up3Id }),
+      p_ulp_id: ulpId,
+    }),
+    month
+      ? rpc('ops_get_tool_inspection_period_coverage', {
+        ...scope({ contractId, up3Id }),
+        p_ulp_id: ulpId,
+        p_period_month: `${month}-01`,
+      })
+      : Promise.resolve([]),
+  ])
+  const coverageByAsset = new Map((coverage ?? []).map((row) => [String(row.asset_id), row]))
   return {
-    vehicles: data?.vehicles ?? [],
+    vehicles: (data?.vehicles ?? []).map((vehicle) => ({
+      ...vehicle,
+      assets: (vehicle.assets ?? []).map((asset) => ({
+        ...asset,
+        period_coverage: coverageByAsset.get(String(asset.id)) ?? null,
+      })),
+    })),
     history: data?.history ?? [],
     openIssues: data?.open_issues ?? [],
   }

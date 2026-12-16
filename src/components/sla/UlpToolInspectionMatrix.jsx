@@ -11,9 +11,15 @@ import {
 } from '../ui/Primitives.jsx'
 import {
   CONDITION_LABELS,
+  conditionMonthLabel,
+  currentConditionMonth,
   evaluateCondition,
   groupConditionItems,
 } from '../../data/ulpConditionDomain.js'
+import {
+  assetPeriodCoverage,
+  summarizeAssetCoverage,
+} from '../../data/toolInspectionCoverage.js'
 import {
   resolveToolIssue,
   submitToolInspection,
@@ -134,6 +140,8 @@ function UnitDetailCard({ asset, highlightedIssueId, canViewToolIssues = false }
 
 function UnitInspectionCard({
   asset,
+  coverage = null,
+  periodLabel = '',
   canInspect = false,
   canResolveIssue = false,
   canViewToolIssues = false,
@@ -160,7 +168,14 @@ function UnitInspectionCard({
     <article className={`tool-detail-unit-card tool-detail-unit-card-compact ${issue ? 'is-issue' : ''} ${highlighted ? 'is-highlighted' : ''}`}>
       <div className="tool-detail-unit-head">
         <div className="tool-detail-unit-title">
-          <span className="tool-unit-id">Unit {asset.asset_sequence}</span>
+          <div className="tool-detail-unit-labels">
+            <span className="tool-unit-id">Unit {asset.asset_sequence}</span>
+            {periodLabel && coverage && (
+              <span className={`tool-period-chip ${coverage.covered ? 'is-done' : 'is-pending'}`}>
+                {coverage.covered ? 'Sudah diinspeksi' : 'Belum diinspeksi'} · {periodLabel}
+              </span>
+            )}
+          </div>
           <span className="tool-detail-unit-caption">
             {checkedAt ? `Terakhir diperiksa ${formatDateTime(checkedAt)}` : 'Belum ada inspeksi'}
           </span>
@@ -265,6 +280,7 @@ function ToolDetailContent({
   item,
   assets = [],
   history = [],
+  month,
   activeTab = 'units',
   onTabChange,
   canInspect = false,
@@ -277,9 +293,16 @@ function ToolDetailContent({
   onInspect,
   onResolve,
 }) {
-  const checkedCount = assets.filter((asset) => asset.latest_inspection || asset.handover?.resolved_at).length
+  const periodMonth = month || currentConditionMonth()
+  const periodLabel = conditionMonthLabel(periodMonth)
+  const coverageById = new Map(assets.map((asset) => [String(asset.id), assetPeriodCoverage(asset, periodMonth)]))
+  const presentAssets = assets.filter((asset) => coverageById.get(String(asset.id))?.present !== false)
+  const coveredAssets = presentAssets.filter((asset) => coverageById.get(String(asset.id))?.covered)
+  const uncheckedAssets = presentAssets.filter((asset) => !coverageById.get(String(asset.id))?.covered)
+  const checkedCount = coveredAssets.length
+  const uncheckedCount = uncheckedAssets.length
   const issueCount = assets.filter((asset) => asset.open_issue).length
-  const goodCount = assets.filter((asset) => {
+  const goodCount = presentAssets.filter((asset) => {
     const issue = canViewToolIssues ? asset.open_issue : null
     return assetStatus(issue ? asset : { ...asset, open_issue: null }).tone === 'success'
   }).length
@@ -287,14 +310,13 @@ function ToolDetailContent({
     const issue = canViewToolIssues ? asset.open_issue : null
     return assetStatus(issue ? asset : { ...asset, open_issue: null })
   }
-  const attentionAssets = assets.filter((asset) => {
-    const checked = Boolean(asset.latest_inspection || asset.handover?.resolved_at)
+  const attentionAssets = presentAssets.filter((asset) => {
+    const checked = Boolean(coverageById.get(String(asset.id))?.covered)
     return !checked || statusForAsset(asset).tone === 'danger'
   })
   const attentionCount = attentionAssets.length
   const [unitFilter, setUnitFilter] = useState('all')
 
-  const uncheckedAssets = assets.filter((asset) => !asset.latest_inspection && !asset.handover?.resolved_at)
   const filteredAssets = unitFilter === 'unchecked'
     ? uncheckedAssets
     : unitFilter === 'attention'
@@ -312,11 +334,12 @@ function ToolDetailContent({
         <div>
           <span className="tool-detail-eyebrow">Informasi alat</span>
           <strong>{item.unit}{item.specification ? ` · ${item.specification}` : ''}</strong>
-          <span>Gunakan tab di bawah untuk melihat status, masa pakai, dan riwayat.</span>
+          <span>Status inspeksi mengikuti periode {periodLabel}. Serah terima alat pengganti dihitung sudah diinspeksi pada bulannya.</span>
         </div>
         <div className="tool-detail-summary-meta">
-          <span><strong>{assets.length}</strong> unit fisik</span>
-          <span><strong>{checkedCount}</strong> sudah diperiksa</span>
+          <span><strong>{presentAssets.length}</strong> unit fisik</span>
+          <span className="is-success"><strong>{checkedCount}</strong> sudah diinspeksi</span>
+          <span className={uncheckedCount > 0 ? 'is-warning' : ''}><strong>{uncheckedCount}</strong> belum diinspeksi</span>
           {canViewIssueCounts && <span className={issueCount > 0 ? 'is-warning' : ''}><strong>{issueCount}</strong> laporan terbuka</span>}
         </div>
       </div>
@@ -345,7 +368,8 @@ function ToolDetailContent({
               <p>Periksa status setiap unit dan buka form inspeksi tanpa memanjangkan tabel utama.</p>
             </div>
             <div className="tool-detail-stat-grid">
-              <div><strong>{checkedCount}/{assets.length}</strong><span>Diperiksa</span></div>
+              <div><strong>{checkedCount}/{presentAssets.length}</strong><span>Sudah diinspeksi</span></div>
+              <div className={uncheckedCount > 0 ? 'is-warning' : ''}><strong>{uncheckedCount}</strong><span>Belum diinspeksi</span></div>
               <div><strong>{goodCount}</strong><span>Baik</span></div>
               <div className={attentionCount > 0 ? 'is-warning' : ''}><strong>{attentionCount}</strong><span>Perlu perhatian</span></div>
             </div>
@@ -379,6 +403,8 @@ function ToolDetailContent({
                   <UnitInspectionCard
                     key={asset.id}
                     asset={asset}
+                    coverage={coverageById.get(String(asset.id)) || null}
+                    periodLabel={periodLabel}
                     canInspect={canInspect}
                     canResolveIssue={canResolveIssue}
                     canViewToolIssues={canViewToolIssues}
@@ -453,6 +479,7 @@ export default function UlpToolInspectionMatrix({
   inspectionStatus = 'ready',
   isDefaultVehicle = false,
   vehicleLabel = '',
+  month,
   contractUuid,
   up3Uuid,
   ulpId,
@@ -470,8 +497,19 @@ export default function UlpToolInspectionMatrix({
   const [detailModal, setDetailModal] = useState(null)
   const [query, setQuery] = useState('')
   const [onlyAttention, setOnlyAttention] = useState(false)
+  const [inspectionFilter, setInspectionFilter] = useState('all')
   const editorInitRef = useRef(null)
   const columnCount = showInspections ? 8 : 7
+  const periodMonth = month || currentConditionMonth()
+  const periodLabel = conditionMonthLabel(periodMonth)
+  const coverageSummary = useMemo(
+    () => summarizeAssetCoverage(assets, periodMonth),
+    [assets, periodMonth],
+  )
+  const coverageByAsset = useMemo(
+    () => new Map(coverageSummary.rows.map(({ asset, coverage }) => [String(asset.id), coverage])),
+    [coverageSummary],
+  )
 
   const groups = useMemo(() => {
     const needle = query.trim().toLowerCase()
@@ -486,6 +524,14 @@ export default function UlpToolInspectionMatrix({
             )
             if (!hasIssue && !['non_compliant', 'invalid'].includes(result.status)) return false
           }
+          if (showInspections && inspectionFilter !== 'all') {
+            const matches = coverageSummary.rows.some(({ asset, coverage }) => (
+              asset.equipment_id === item.equipment_id
+              && coverage.present
+              && (inspectionFilter === 'uninspected' ? !coverage.covered : coverage.covered)
+            ))
+            if (!matches) return false
+          }
           if (!needle) return true
           return [item.name, item.specification, item.unit, category]
             .filter(Boolean)
@@ -493,7 +539,7 @@ export default function UlpToolInspectionMatrix({
         }),
       ])
       .filter(([, rows]) => rows.length > 0)
-  }, [assets, canViewIssueCounts, items, onlyAttention, query])
+  }, [assets, canViewIssueCounts, coverageSummary, inspectionFilter, items, onlyAttention, query, showInspections])
   const visibleItemCount = groups.reduce((total, [, rows]) => total + rows.length, 0)
   const editorItem = editor ? items.find((item) => item.key === editor.itemKey) || null : null
   const detailItem = detailModal ? items.find((item) => item.key === detailModal.itemKey) || null : null
@@ -671,6 +717,57 @@ export default function UlpToolInspectionMatrix({
 
   return (
     <div className="tool-sheet">
+      {showInspections && (
+        <div className="tool-inspection-overview" aria-label={`Ringkasan inspeksi ${periodLabel}`}>
+          <div className="tool-inspection-overview-head">
+            <span className="tool-inspection-overview-title">
+              <Icon name="shield" size={14} />
+              Ringkasan inspeksi · {periodLabel}
+            </span>
+            <span className="tool-inspection-overview-hint">
+              {inspectionStatus === 'ready'
+                ? `Unit fisik dihitung sekali. Inspeksi atau serah terima alat pengganti pada ${periodLabel} dihitung sudah diinspeksi. Klik angka untuk menyaring daftar alat.`
+                : inspectionStatus === 'error'
+                  ? 'Ringkasan inspeksi tidak tersedia.'
+                  : 'Memuat ringkasan inspeksi…'}
+            </span>
+          </div>
+          {inspectionStatus === 'ready' && (
+            <div className="tool-inspection-overview-stats" role="group" aria-label="Saring alat menurut status inspeksi">
+              <button
+                type="button"
+                className={`tool-inspection-stat ${inspectionFilter === 'all' ? 'is-active' : ''}`}
+                aria-label={`Total alat: ${coverageSummary.total}`}
+                aria-pressed={inspectionFilter === 'all'}
+                onClick={() => setInspectionFilter('all')}
+              >
+                <strong>{coverageSummary.total}</strong>
+                <span>Total alat</span>
+              </button>
+              <button
+                type="button"
+                className={`tool-inspection-stat ${coverageSummary.inspected > 0 ? 'is-success' : ''} ${inspectionFilter === 'inspected' ? 'is-active' : ''}`}
+                aria-label={`Sudah diinspeksi: ${coverageSummary.inspected} alat`}
+                aria-pressed={inspectionFilter === 'inspected'}
+                onClick={() => setInspectionFilter((current) => (current === 'inspected' ? 'all' : 'inspected'))}
+              >
+                <strong>{coverageSummary.inspected}</strong>
+                <span>Sudah diinspeksi</span>
+              </button>
+              <button
+                type="button"
+                className={`tool-inspection-stat ${coverageSummary.uninspected > 0 ? 'is-warning' : ''} ${inspectionFilter === 'uninspected' ? 'is-active' : ''}`}
+                aria-label={`Belum diinspeksi: ${coverageSummary.uninspected} alat`}
+                aria-pressed={inspectionFilter === 'uninspected'}
+                onClick={() => setInspectionFilter((current) => (current === 'uninspected' ? 'all' : 'uninspected'))}
+              >
+                <strong>{coverageSummary.uninspected}</strong>
+                <span>Belum diinspeksi</span>
+              </button>
+            </div>
+          )}
+        </div>
+      )}
       <div className="tool-sheet-toolbar">
         <div className="tool-sheet-search">
           <Icon name="search" size={14} />
@@ -692,7 +789,7 @@ export default function UlpToolInspectionMatrix({
           <Icon name="filter" size={13} />
           Hanya perlu perhatian
         </label>
-        <span className="tool-sheet-count">{visibleItemCount} dari {items.length} alat</span>
+        <span className="tool-sheet-count">{visibleItemCount} dari {items.length} jenis alat</span>
       </div>
       <div className="tool-matrix-wrap">
         <table className={`tool-matrix ${showInspections ? 'has-inspections' : 'no-inspections'}`} aria-label="Rekap peralatan dan inspeksi">
@@ -741,8 +838,14 @@ export default function UlpToolInspectionMatrix({
                   ? null
                   : Math.max(0, Math.min(100, Number(result.percentage.toFixed(1))))
                 const percentageTone = percentage == null ? '' : percentage >= 100 ? '' : percentage >= 50 ? 'is-warning' : 'is-danger'
-                const checkedCount = unitAssets.filter((asset) => asset.latest_inspection || asset.handover?.resolved_at).length
-                const goodCount = unitAssets.filter((asset) => {
+                const unitCoverage = unitAssets.map((asset) => ({
+                  asset,
+                  coverage: coverageByAsset.get(String(asset.id)) || { present: true, covered: false },
+                }))
+                const presentUnitAssets = unitCoverage.filter(({ coverage }) => coverage.present)
+                const checkedCount = presentUnitAssets.filter(({ coverage }) => coverage.covered).length
+                const uncheckedCount = presentUnitAssets.length - checkedCount
+                const goodCount = presentUnitAssets.filter(({ asset }) => {
                   const issue = canViewToolIssues ? asset.open_issue : null
                   return assetStatus(issue ? asset : { ...asset, open_issue: null }).tone === 'success'
                 }).length
@@ -796,7 +899,8 @@ export default function UlpToolInspectionMatrix({
                           {inspectionStatus === 'ready' && unitAssets.length > 0 && (
                             <div className="tool-matrix-inspection-summary">
                               <div className="tool-inspection-summary-stats">
-                                <span><strong>{checkedCount}/{unitAssets.length}</strong> diperiksa</span>
+                                <span><strong>{checkedCount}/{presentUnitAssets.length}</strong> sudah diinspeksi</span>
+                                <span className={uncheckedCount > 0 ? 'is-warning' : ''}><strong>{uncheckedCount}</strong> belum diinspeksi</span>
                                 <span><strong>{goodCount}</strong> baik</span>
                                 {canViewIssueCounts && issueCount > 0 && (
                                   <span className="is-warning"><strong>{issueCount}</strong> laporan</span>
@@ -860,7 +964,19 @@ export default function UlpToolInspectionMatrix({
           {!groups.length && (
             <tr>
               <td className="tool-sheet-empty" colSpan={columnCount}>
-                <Icon name="search" size={15} /> Tidak ada alat yang cocok dengan pencarian atau filter.
+                <Icon name="search" size={15} />
+                <span>
+                  {inspectionFilter === 'uninspected' && !query && !onlyAttention
+                    ? `Semua alat sudah diinspeksi pada ${periodLabel}.`
+                    : inspectionFilter === 'inspected' && !query && !onlyAttention
+                      ? `Belum ada alat yang sudah diinspeksi pada ${periodLabel}.`
+                      : 'Tidak ada alat yang cocok dengan pencarian atau filter.'}
+                </span>
+                {inspectionFilter !== 'all' && (
+                  <button type="button" className="tool-link-button" onClick={() => setInspectionFilter('all')}>
+                    Tampilkan semua alat
+                  </button>
+                )}
               </td>
             </tr>
           )}
@@ -989,6 +1105,7 @@ export default function UlpToolInspectionMatrix({
         ) : detailItem ? (
           <ToolDetailContent
             item={detailItem}
+            month={periodMonth}
             assets={detailAssets}
             history={detailHistory}
             activeTab={detailModal?.tab || 'units'}
