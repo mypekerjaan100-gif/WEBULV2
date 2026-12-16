@@ -100,7 +100,7 @@ export default function EvidenceUploadCard({
                   onClick={() => onPreview(entry, existingList)}
                   aria-label={`Preview ${entry.originalFilename}`}
                 >
-                  <img src={evidenceUrls[entry.id]} alt={entry.originalFilename} />
+                  <img src={evidenceUrls[entry.id]} alt={entry.originalFilename} loading="lazy" decoding="async" />
                 </button>
               ) : (
                 <span className="lembur-doc-icon">DOC</span>
@@ -129,7 +129,7 @@ export default function EvidenceUploadCard({
           {stagedList.map((entry) => (
             <li className="lembur-selected-file is-staged" key={entry.id}>
               {entry.previewUrl
-                ? <img src={entry.previewUrl} alt="" />
+                ? <img src={entry.previewUrl} alt="" loading="lazy" decoding="async" />
                 : <span className="lembur-doc-icon">DOC</span>}
               <div className="lembur-selected-file-meta">
                 <strong>{entry.processed.original.filename}</strong>

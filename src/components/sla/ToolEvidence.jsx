@@ -71,7 +71,7 @@ export function EvidenceThumbs({ paths = [] }) {
     <span className="tool-evidence-thumbs">
       {urls.map((url, index) => (
         <a key={url} href={url} target="_blank" rel="noreferrer" title={`Bukti ${index + 1}`}>
-          <img src={url} alt={`Bukti ${index + 1}`} loading="lazy" />
+          <img src={url} alt={`Bukti ${index + 1}`} loading="lazy" decoding="async" />
         </a>
       ))}
     </span>

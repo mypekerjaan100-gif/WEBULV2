@@ -86,7 +86,7 @@ export default function VehicleInspectionResultModal({ inspection, vehicle, onCl
                 {!path ? 'Foto tidak tersedia.'
                   : entry?.status === 'ready' ? (
                     <a href={entry.url} target="_blank" rel="noreferrer" title={`Lihat foto ${slot.label} ukuran penuh`}>
-                      <img src={entry.url} alt={`Foto inspeksi ${slot.label}`} loading="lazy" />
+                      <img src={entry.url} alt={`Foto inspeksi ${slot.label}`} loading="lazy" decoding="async" />
                     </a>
                   )
                   : entry?.status === 'error' ? (

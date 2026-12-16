@@ -1047,7 +1047,7 @@ export default function SLADatabasePegawai({
                 <div className="sp-pegawai-photo-actions">
                   <span className="sla-context-label">Foto usulan</span>
                   {pendingPhotoUrl ? (
-                    <img src={pendingPhotoUrl} alt="Foto usulan pegawai" className="sp-pegawai-photo sp-pegawai-photo-thumb" />
+                    <img src={pendingPhotoUrl} alt="Foto usulan pegawai" className="sp-pegawai-photo sp-pegawai-photo-thumb" loading="lazy" decoding="async" />
                   ) : (
                     <span className="sp-pegawai-photo sp-pegawai-photo-thumb sp-pegawai-photo-placeholder">?</span>
                   )}
@@ -1069,6 +1069,8 @@ export default function SLADatabasePegawai({
                   src={viewPhotoUrl}
                   alt={`Foto pegawai ${data.name}`}
                   className="sp-pegawai-photo sp-pegawai-photo-large"
+                  loading="lazy"
+                  decoding="async"
                 />
                 <span className="sla-table-hint">Klik untuk memperbesar</span>
               </button>
@@ -1169,12 +1171,16 @@ export default function SLADatabasePegawai({
                     src={photoStaged.previewUrl}
                     alt="Preview foto pegawai baru"
                     className="sp-pegawai-photo sp-pegawai-photo-drop"
+                    loading="lazy"
+                    decoding="async"
                   />
                 ) : editExistingPhoto && editExistingUrl ? (
                   <img
                     src={editExistingUrl}
                     alt={`Foto pegawai ${form.name || ''}`}
                     className="sp-pegawai-photo sp-pegawai-photo-drop"
+                    loading="lazy"
+                    decoding="async"
                   />
                 ) : (
                   <span className="sp-pegawai-photo sp-pegawai-photo-drop sp-pegawai-photo-placeholder" aria-label="Foto belum tersedia">
@@ -1530,7 +1536,7 @@ export default function SLADatabasePegawai({
           <div className="sla-context-field sp-pegawai-photo-field">
             <span className="sla-context-label">Foto Pegawai (pengajuan)</span>
             {stagedUrl ? (
-              <img src={stagedUrl} alt={`Foto pengajuan ${data.name}`} className="sp-pegawai-photo sp-pegawai-photo-large" />
+              <img src={stagedUrl} alt={`Foto pengajuan ${data.name}`} className="sp-pegawai-photo sp-pegawai-photo-large" loading="lazy" decoding="async" />
             ) : (
               <span className="sp-pegawai-photo sp-pegawai-photo-placeholder">{photoInitials(data.name)}</span>
             )}
@@ -1568,7 +1574,7 @@ export default function SLADatabasePegawai({
               <div className="sla-context-field sp-pegawai-photo-field">
                 <span className="sla-context-label">Foto Pegawai (pengajuan)</span>
                 {reqStagedUrl ? (
-                  <img src={reqStagedUrl} alt="Foto pengajuan pegawai" className="sp-pegawai-photo sp-pegawai-photo-large" />
+                  <img src={reqStagedUrl} alt="Foto pengajuan pegawai" className="sp-pegawai-photo sp-pegawai-photo-large" loading="lazy" decoding="async" />
                 ) : (
                   <span className="sp-pegawai-photo sp-pegawai-photo-placeholder">?</span>
                 )}
@@ -1904,7 +1910,7 @@ export default function SLADatabasePegawai({
               {photoViewer.loading && !photoViewer.url ? (
                 <span className="sp-pegawai-photo-loading" aria-live="polite">Memuat foto...</span>
               ) : photoViewer.url ? (
-                <img src={photoViewer.url} alt={`Foto pegawai ${photoViewer.name}`} className="sp-pegawai-viewer-img" />
+                <img src={photoViewer.url} alt={`Foto pegawai ${photoViewer.name}`} className="sp-pegawai-viewer-img" decoding="async" />
               ) : (
                 <p className="sla-blocked-note">{photoViewer.error || 'Foto tidak tersedia.'}</p>
               )}
