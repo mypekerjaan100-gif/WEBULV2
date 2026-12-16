@@ -90,7 +90,7 @@ try {
         purchases: [{
           fuel: '',
           liters: '',
-          price: '16300',
+          price: '',
           place: '',
           photo: '',
         }],
@@ -146,6 +146,11 @@ try {
   const newModeSelect = page.getByLabel('Mode pengisian 2026-10-11 1', { exact: true })
   await newModeSelect.click()
   await page.getByRole('option', { name: 'Per Nominal', exact: true }).click()
+  const emptyPriceInput = page.getByLabel('Harga per liter 2026-10-11 1', { exact: true })
+  assert.equal(await emptyPriceInput.inputValue(), '')
+  assert.equal(await emptyPriceInput.getAttribute('placeholder'), 'Isi harga')
+  await emptyPriceInput.click()
+  assert.equal(await emptyPriceInput.evaluate((el) => el === document.activeElement), true, 'Harga per liter kosong harus dapat diklik')
   const emptyNominalInput = page.getByLabel('Nominal pembelian 2026-10-11 1', { exact: true })
   assert.equal(await emptyNominalInput.inputValue(), '')
   assert.equal(await emptyNominalInput.getAttribute('placeholder'), 'Isi nominal')
@@ -169,6 +174,9 @@ try {
   assert.equal(await emptyNominalInput.evaluate((el) => el === document.activeElement), true, 'Nominal kosong harus dapat diklik')
   await emptyNominalInput.fill('500000')
   assert.equal(await emptyNominalInput.inputValue(), '500.000', 'Nominal transaksi baru harus dapat diisi')
+  assert.equal(await page.getByLabel('Liter otomatis 2026-10-11 1', { exact: true }).innerText(), '—', 'Liter belum dihitung sebelum harga diisi')
+  await emptyPriceInput.fill('16300')
+  assert.equal(await emptyPriceInput.inputValue(), '16300', 'Harga per liter harus dapat diisi')
   assert.equal(await page.getByLabel('Liter otomatis 2026-10-11 1', { exact: true }).innerText(), '30,675')
   await emptyNominalInput.fill('750000')
   assert.equal(await emptyNominalInput.inputValue(), '750.000', 'Nominal transaksi baru harus dapat diedit lagi')

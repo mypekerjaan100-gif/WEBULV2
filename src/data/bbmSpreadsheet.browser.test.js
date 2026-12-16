@@ -260,6 +260,7 @@ try {
   await page.screenshot({ path: 'C:\\Users\\risky\\AppData\\Local\\Temp\\opencode\\bbm-row-actions.png', clip: { x: actionBox.x + actionBox.width - 230, y: actionBox.y - 2, width: 230, height: actionBox.height + 4 } })
   await page.getByLabel('Liter 2026-10-01 1', { exact: true }).fill('50')
   const priceField = page.getByLabel('Harga per liter 2026-10-01 1', { exact: true })
+  assert.equal(await priceField.getAttribute('placeholder'), 'Isi harga')
   await priceField.fill('10000')
   assert.equal(await priceField.inputValue(), '10000')
   const priceCell = page.locator('td:has([aria-label="Harga per liter 2026-10-01 1"])')
