@@ -843,13 +843,16 @@ export default function UlpConditionReport({
           <td>{row.missing_plates}</td>
           <td>{row.filled_count} / {row.items_count} diisi</td>
           <td className="uc-inspection-cell">
-            {hasInspectionSummary ? <>
-              <div className="uc-inspection-counts">
-                <span className={inspectionInspected > 0 ? 'is-done' : ''}><strong>{inspectionInspected}/{inspectionTotal}</strong> sudah diinspeksi</span>
-                <span className={inspectionUninspected > 0 ? 'is-pending' : ''}><strong>{inspectionUninspected}</strong> belum diinspeksi</span>
+            {hasInspectionSummary ? (
+              <div
+                className="uc-inspection-counts uc-inspection-counts--compact"
+                title={`${inspectionInspected} dari ${inspectionTotal} unit fisik alat sudah diinspeksi · ${conditionMonthLabel(month)}`}
+              >
+                <span className={inspectionInspected > 0 ? 'is-done' : ''}><strong>{inspectionInspected}</strong> selesai</span>
+                <span className="uc-inspection-sep" aria-hidden="true">·</span>
+                <span className={inspectionUninspected > 0 ? 'is-pending' : ''}><strong>{inspectionUninspected}</strong> belum</span>
               </div>
-              <span className="uc-inspection-caption">unit fisik alat · {conditionMonthLabel(month)}</span>
-            </> : <span className="uc-inspection-caption">Belum tersedia</span>}
+            ) : <span className="uc-inspection-caption">Belum tersedia</span>}
           </td>
           <td><Status value={row.report_status} /></td>
           <td><button type="button" className="sla-btn" onClick={() => changeUlp(row.ulp_id)}>Lihat Laporan</button></td>

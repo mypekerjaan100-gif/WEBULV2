@@ -106,9 +106,8 @@ try {
   await root.getByRole('button', { name: 'Lihat Laporan', exact: true }).waitFor()
   assert.match(await root.innerText(), /Kelengkapan Rekap/, 'Kolom kelengkapan rekap harus berlabel jelas')
   assert.match(await root.innerText(), /Inspeksi Alat/, 'Kolom inspeksi alat harus tampil di halaman awal')
-  assert.match(await root.innerText(), /4\/10\s*sudah diinspeksi/, 'Jumlah alat sudah diinspeksi harus tampil di ringkasan ULP')
-  assert.match(await root.innerText(), /6\s*belum diinspeksi/, 'Jumlah alat belum diinspeksi harus tampil di ringkasan ULP')
-  assert.match(await root.innerText(), /unit fisik alat · /, 'Satuan inspeksi harus dijelaskan sebagai unit fisik alat')
+  assert.match(await root.innerText(), /4\s*selesai\s*·\s*6\s*belum/, 'Ringkasan inspeksi ULP harus ringkas: selesai · belum')
+  assert.match(await root.locator('.uc-inspection-counts').getAttribute('title'), /4 dari 10 unit fisik alat sudah diinspeksi/, 'Rincian total unit tetap tersedia pada tooltip')
   assert.equal(await root.getByRole('button', { name: 'Kembali ke Alat & Kendaraan', exact: true }).count(), 0, 'Overview Semua ULP tidak perlu tombol kembali')
 
   await root.getByRole('button', { name: 'Lihat Laporan', exact: true }).click()
