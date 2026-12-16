@@ -1,5 +1,6 @@
 import { supabase } from '../lib/supabaseClient.js'
 import { cachedSignedUrl } from './signedUrlCache.js'
+import { isRangeStart } from './inspectionRange.js'
 
 const EVIDENCE_URL_SECONDS = 3600
 
@@ -16,14 +17,19 @@ async function rpc(name, parameters) {
 
 const scope = ({ contractId, up3Id }) => ({ p_contract_id: contractId, p_up3_id: up3Id })
 
-export async function getToolInspectionBundle({ contractId, up3Id, ulpId, month, weekStart = null }) {
-  if (weekStart && !/^\d{4}-\d{2}-\d{2}$/.test(weekStart)) throw new Error('Pekan inspeksi tidak valid.')
-  if (!weekStart && month && !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new Error('Periode inspeksi tidak valid.')
-  const coverageRequest = weekStart
-    ? rpc('ops_get_tool_inspection_week_coverage', {
+function assertRangeStart(rangeStart, month = null) {
+  if (!isRangeStart(rangeStart)) throw new Error('Rentang tanggal inspeksi tidak valid.')
+  if (month && rangeStart.slice(0, 7) !== month) throw new Error('Rentang tanggal harus berada di bulan yang dipilih.')
+}
+
+export async function getToolInspectionBundle({ contractId, up3Id, ulpId, month, rangeStart = null }) {
+  if (rangeStart) assertRangeStart(rangeStart, month)
+  if (!rangeStart && month && !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new Error('Periode inspeksi tidak valid.')
+  const coverageRequest = rangeStart
+    ? rpc('ops_get_tool_inspection_range_coverage', {
       ...scope({ contractId, up3Id }),
       p_ulp_id: ulpId,
-      p_week_start: weekStart,
+      p_range_start: rangeStart,
     })
     : month
       ? rpc('ops_get_tool_inspection_period_coverage', {
@@ -53,30 +59,30 @@ export async function getToolInspectionBundle({ contractId, up3Id, ulpId, month,
   }
 }
 
-export async function getInspectionWeekOverview({ contractId, up3Id, weekStart }) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(weekStart ?? '')) throw new Error('Pekan inspeksi tidak valid.')
-  const data = await rpc('ops_get_inspection_week_overview', {
+export async function getInspectionRangeOverview({ contractId, up3Id, rangeStart }) {
+  assertRangeStart(rangeStart)
+  const data = await rpc('ops_get_inspection_range_overview', {
     ...scope({ contractId, up3Id }),
-    p_week_start: weekStart,
+    p_range_start: rangeStart,
   })
   return data ?? []
 }
 
-export async function getInspectionWeekUlp({ contractId, up3Id, ulpId, weekStart }) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(weekStart ?? '')) throw new Error('Pekan inspeksi tidak valid.')
-  return rpc('ops_get_inspection_week_ulp', {
+export async function getInspectionRangeUlp({ contractId, up3Id, ulpId, rangeStart }) {
+  assertRangeStart(rangeStart)
+  return rpc('ops_get_inspection_range_ulp', {
     ...scope({ contractId, up3Id }),
     p_ulp_id: ulpId,
-    p_week_start: weekStart,
+    p_range_start: rangeStart,
   })
 }
 
-export async function listVehicleWeekInspections({ contractId, up3Id, ulpId, weekStart }) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(weekStart ?? '')) throw new Error('Pekan inspeksi tidak valid.')
-  const data = await rpc('ops_get_vehicle_week_inspections', {
+export async function listVehicleRangeInspections({ contractId, up3Id, ulpId, rangeStart }) {
+  assertRangeStart(rangeStart)
+  const data = await rpc('ops_get_vehicle_range_inspections', {
     ...scope({ contractId, up3Id }),
     p_ulp_id: ulpId,
-    p_week_start: weekStart,
+    p_range_start: rangeStart,
   })
   return data ?? []
 }

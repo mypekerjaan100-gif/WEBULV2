@@ -66,12 +66,13 @@ try {
       assets,
       history: [],
       month: '2026-12',
+      rangeStart: '2026-12-01',
       canInspect: true,
       canViewToolIssues: true,
       canViewIssueCounts: true,
     }))
   })
-  await page.getByText('Ringkasan inspeksi · Desember 2026').waitFor()
+  await page.getByText('Ringkasan inspeksi · 1–7 Desember 2026').waitFor()
   assert.equal(await page.getByRole('button', { name: 'Total alat: 4' }).count(), 1)
   assert.equal(await page.getByRole('button', { name: 'Sudah diinspeksi: 2 alat' }).count(), 1)
   assert.equal(await page.getByRole('button', { name: 'Belum diinspeksi: 2 alat' }).count(), 1)
@@ -121,20 +122,20 @@ try {
   await dialog.getByText('Informasi alat').waitFor()
   assert.match(await dialog.innerText(), /1\/2\s*Sudah diinspeksi/)
   assert.match(await dialog.innerText(), /1\s*Belum diinspeksi/)
-  assert.match(await dialog.innerText(), /Sudah diinspeksi · Desember 2026/)
-  assert.match(await dialog.innerText(), /Belum diinspeksi · Desember 2026/)
+  assert.match(await dialog.innerText(), /Sudah diinspeksi · 1–7 Desember 2026/)
+  assert.match(await dialog.innerText(), /Belum diinspeksi · 1–7 Desember 2026/)
   await dialog.locator('.tool-unit-inspection-evidence img').first().waitFor()
-  assert.match(await dialog.locator('.tool-unit-inspection-evidence').first().innerText(), /Foto inspeksi · Desember 2026/)
+  assert.match(await dialog.locator('.tool-unit-inspection-evidence').first().innerText(), /Foto inspeksi · 1–7 Desember 2026/)
   assert.equal(await dialog.locator('.tool-unit-inspection-evidence a[href*="desember-1.jpg"]').count(), 1, 'Thumbnail foto inspeksi harus tampil di kartu unit')
   assert.equal(await dialog.locator('.tool-unit-inspection-evidence a[href*="desember-2.jpg"]').count(), 1, 'Semua foto inspeksi unit harus tampil')
   await dialog.getByRole('tab', { name: /Umur & Bukti/ }).click()
-  assert.match(await dialog.locator('.tool-evidence-groups').first().innerText(), /Bukti inspeksi\/kerusakan · Desember 2026/)
+  assert.match(await dialog.locator('.tool-evidence-groups').first().innerText(), /Bukti inspeksi\/kerusakan · 1–7 Desember 2026/)
   assert.equal(await dialog.locator('.tool-evidence-groups img').count(), 2, 'Tab Umur & Bukti harus menampilkan foto inspeksi periode yang sama')
   await dialog.getByRole('tab', { name: /Unit & Inspeksi/ }).click()
   await dialog.getByRole('button', { name: /Belum diperiksa/ }).click()
   assert.equal(await dialog.locator('.tool-detail-unit-card').count(), 1)
   assert.match(await dialog.locator('.tool-detail-unit-card').innerText(), /Unit 2/i)
-  assert.match(await dialog.locator('.tool-detail-unit-card').innerText(), /Belum ada inspeksi pada Desember 2026/)
+  assert.match(await dialog.locator('.tool-detail-unit-card').innerText(), /Belum ada inspeksi pada 1–7 Desember 2026/)
   assert.equal(await dialog.locator('.tool-detail-unit-card .tool-unit-inspection-evidence img').count(), 0, 'Unit belum diinspeksi tidak boleh menampilkan foto periode')
   assert.deepEqual(errors, [])
   console.log('Tool inspection summary browser checks passed.')

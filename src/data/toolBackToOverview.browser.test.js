@@ -58,13 +58,17 @@ try {
       export const resolveToolIssue=async()=>({});
       export const submitToolInspection=async()=>({});
       export const listVehicleLastInspections=async()=>[];
-      export const listVehicleWeekInspections=async()=>[];
-      export const getInspectionWeekOverview=async()=>window.fixtureWeekOverview();
-      export const getInspectionWeekUlp=async()=>({
-        ulp_id:'ulp-1', tool_total:1, tool_inspected:0, tool_uninspected:1,
-        vehicle_total:1, vehicle_inspected:0, vehicle_uninspected:1,
-        vehicles:[{ vehicle_id:'vehicle-1', tool_total:1, tool_inspected:0, tool_uninspected:1, vehicle_inspected:false }],
-      });
+      export const listVehicleRangeInspections=async({ rangeStart })=>{ window.vehicleRangeRequests.push(rangeStart); return []; };
+      export const getInspectionRangeOverview=async({ rangeStart })=>{ window.rangeRequests.push(rangeStart); return window.fixtureRangeOverview(rangeStart); };
+      export const getInspectionRangeUlp=async({ rangeStart })=>{
+        window.ulpRangeRequests.push(rangeStart);
+        const done = rangeStart.endsWith('-01');
+        return {
+          ulp_id:'ulp-1', tool_total:1, tool_inspected:done?1:0, tool_uninspected:done?0:1,
+          vehicle_total:1, vehicle_inspected:done, vehicle_uninspected:done?0:1,
+          vehicles:[{ vehicle_id:'vehicle-1', tool_total:1, tool_inspected:done?1:0, tool_uninspected:done?0:1, vehicle_inspected:done }],
+        };
+      };
       export const submitVehicleInspection=async()=>({});
       export const uploadVehicleInspectionPhoto=async()=> 'vehicle.jpg';
       export const getVehicleInspectionPhotoUrl=async()=> '';
@@ -89,10 +93,19 @@ try {
       ulp_id: 'ulp-1', vehicle_count: 1, missing_plates: 0, filled_count: 2, items_count: 2, report_status: 'compliant',
       inspection_total: 10, inspection_inspected: 4, inspection_uninspected: 6,
     }]
-    window.fixtureWeekOverview = () => [{
-      ulp_id: 'ulp-1', tool_total: 10, tool_inspected: 4, tool_uninspected: 6,
-      vehicle_total: 1, vehicle_inspected: 1, vehicle_uninspected: 0,
-    }]
+    window.rangeRequests = []
+    window.ulpRangeRequests = []
+    window.vehicleRangeRequests = []
+    window.fixtureRangeOverview = (rangeStart) => {
+      const first = rangeStart.endsWith('-01')
+      const second = rangeStart.endsWith('-08')
+      return [{
+        ulp_id: 'ulp-1', tool_total: 10,
+        tool_inspected: first ? 9 : second ? 5 : 4,
+        tool_uninspected: first ? 1 : second ? 5 : 6,
+        vehicle_total: 1, vehicle_inspected: first ? 0 : 1, vehicle_uninspected: first ? 1 : 0,
+      }]
+    }
     window.fixtureReport = () => ({
       report: null,
       vehicles: [{ id: 'vehicle-1', label: 'Roda 2', plate_display: 'KB 1234', vehicle_type_name: 'Roda 2', assignment_name: 'Inspeksi' }],
@@ -119,16 +132,51 @@ try {
   assert.match(await root.innerText(), /Inspeksi Alat/, 'Kolom inspeksi alat harus tampil di halaman awal')
   assert.doesNotMatch(await root.innerText(), /Nopol Belum Diisi/, 'Kolom nopol belum diisi tidak perlu tampil di ringkasan')
   await root.locator('.uc-inspection-counts').first().waitFor()
+  const rangeSelect = root.locator('.uc-range-field select')
+  await rangeSelect.waitFor()
+  const initialRange = await rangeSelect.inputValue()
+  const optionValues = await rangeSelect.locator('option').evaluateAll((options) => options.map((option) => option.value))
+  const month = initialRange.slice(0, 7)
+  const [year, monthNumber] = month.split('-').map(Number)
+  const lastDay = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate()
+  const expectedStarts = [1, 8, 15, 22, 29]
+    .filter((day) => day <= lastDay)
+    .map((day) => `${month}-${String(day).padStart(2, '0')}`)
+  assert.deepEqual(optionValues, expectedStarts, 'Opsi harus berupa rentang tanggal tetap di dalam bulan terpilih')
+  assert.match(await root.locator('.uc-section-title').innerText(), /Tanggal .* · 1 ULP/)
+  assert.doesNotMatch(await root.locator('.uc-range-field').innerText(), /Pekan/i, 'Pemilih tidak boleh lagi berlabel Pekan')
+  assert.equal(await page.evaluate(() => window.rangeRequests.at(-1)), initialRange)
+
+  const fixtureCounts = (range) => (range.endsWith('-01') ? [9, 1, 0, 1] : range.endsWith('-08') ? [5, 5, 1, 0] : [4, 6, 1, 0])
+  const initialCounts = fixtureCounts(initialRange)
+  const counts = root.locator('.uc-inspection-counts')
+  assert.match(await counts.nth(0).innerText(), new RegExp(`${initialCounts[0]}\\s*selesai\\s*·\\s*${initialCounts[1]}\\s*belum`), 'Ringkasan inspeksi alat harus ringkas: selesai · belum')
+  assert.match(await counts.nth(1).innerText(), new RegExp(`${initialCounts[2]}\\s*selesai\\s*·\\s*${initialCounts[3]}\\s*belum`), 'Ringkasan inspeksi kendaraan harus ringkas: selesai · belum')
+  const toolTitle = await counts.nth(0).getAttribute('title')
+  assert.match(toolTitle, new RegExp(`${initialCounts[0]} dari 10 unit fisik alat sudah diinspeksi · `), 'Rincian total unit tetap tersedia pada tooltip')
+  assert.doesNotMatch(toolTitle, /pekan/i, 'Tooltip tidak boleh menyebut pekan')
   const overviewText = await root.innerText()
-  assert.match(overviewText, /Inspeksi Kendaraan/, 'Kolom inspeksi kendaraan pekan harus tampil')
-  assert.match(overviewText, /4\s*selesai\s*·\s*6\s*belum/, 'Ringkasan inspeksi alat pekan harus ringkas: selesai · belum')
-  assert.match(overviewText, /1\s*selesai\s*·\s*0\s*belum/, 'Ringkasan inspeksi kendaraan pekan harus ringkas: selesai · belum')
-  assert.match(await root.locator('.uc-inspection-counts').first().getAttribute('title'), /4 dari 10 unit fisik alat sudah diinspeksi · pekan/, 'Rincian total unit pekan tetap tersedia pada tooltip')
+  assert.match(overviewText, /Inspeksi Kendaraan/, 'Kolom inspeksi kendaraan harus tampil')
+  assert.match(overviewText, /Inspeksi Alat/, 'Kolom inspeksi alat harus tampil')
   assert.equal(await root.getByRole('button', { name: 'Kembali ke Alat & Kendaraan', exact: true }).count(), 0, 'Overview Semua ULP tidak perlu tombol kembali')
+
+  const targetRange = initialRange.endsWith('-01') ? `${month}-08` : `${month}-01`
+  const targetLabel = await rangeSelect.locator(`option[value="${targetRange}"]`).innerText()
+  await rangeSelect.selectOption(targetRange)
+  const targetCounts = fixtureCounts(targetRange)
+  await counts.first().filter({ hasText: new RegExp(`${targetCounts[0]}\\s*selesai`) }).waitFor()
+  assert.match(await counts.nth(0).innerText(), new RegExp(`${targetCounts[0]}\\s*selesai\\s*·\\s*${targetCounts[1]}\\s*belum`), 'Jumlah alat harus mengikuti rentang tanggal terpilih')
+  assert.match(await counts.nth(1).innerText(), new RegExp(`${targetCounts[2]}\\s*selesai\\s*·\\s*${targetCounts[3]}\\s*belum`), 'Jumlah kendaraan harus mengikuti rentang tanggal terpilih')
+  assert.ok((await root.locator('.uc-section-title').innerText()).includes(`Tanggal ${targetLabel}`), 'Judul ringkasan harus menyebut rentang tanggal terpilih')
+  assert.equal(await page.evaluate(() => window.rangeRequests.at(-1)), targetRange, 'Ringkasan harus dimuat untuk rentang tanggal terpilih')
 
   await root.getByRole('button', { name: 'Lihat Laporan', exact: true }).click()
   await root.getByRole('button', { name: 'Kembali ke Alat & Kendaraan', exact: true }).waitFor()
   await root.getByText('KB 1234', { exact: true }).waitFor()
+  assert.equal(await rangeSelect.inputValue(), targetRange, 'Rentang tanggal terpilih harus terbawa ke laporan ULP')
+  assert.equal(await page.evaluate(() => window.ulpRangeRequests.at(-1)), targetRange, 'Ringkasan ULP harus dimuat untuk rentang tanggal terpilih')
+  assert.equal(await page.evaluate(() => window.vehicleRangeRequests.at(-1)), targetRange, 'Inspeksi kendaraan harus dimuat untuk rentang tanggal terpilih')
+  assert.match(await root.locator('.uc-range-summary').innerText(), new RegExp(`Inspeksi ${targetLabel}`))
 
   await page.locator('.uc-vehicle-card').click()
   const backToMenu = root.getByRole('button', { name: 'Kembali ke Alat & Kendaraan', exact: true })

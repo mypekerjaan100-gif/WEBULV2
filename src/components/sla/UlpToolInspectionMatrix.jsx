@@ -21,7 +21,7 @@ import {
   assetPeriodEvidence,
   summarizeAssetCoverage,
 } from '../../data/toolInspectionCoverage.js'
-import { weekLabel } from '../../data/inspectionWeek.js'
+import { rangeLabel } from '../../data/inspectionRange.js'
 import {
   resolveToolIssue,
   submitToolInspection,
@@ -349,14 +349,14 @@ function ToolDetailContent({
   future = false,
   submitting = false,
   highlightedIssueId = null,
-  weekStart = null,
+  rangeStart = null,
   onInspect,
   onResolve,
 }) {
   const periodMonth = month || currentConditionMonth()
-  const periodLabel = weekStart ? weekLabel(weekStart) : conditionMonthLabel(periodMonth)
-  const coverageById = new Map(assets.map((asset) => [String(asset.id), assetPeriodCoverage(asset, periodMonth, weekStart)]))
-  const evidenceById = new Map(assets.map((asset) => [String(asset.id), assetPeriodEvidence(asset, periodMonth, weekStart)]))
+  const periodLabel = rangeStart ? rangeLabel(rangeStart) : conditionMonthLabel(periodMonth)
+  const coverageById = new Map(assets.map((asset) => [String(asset.id), assetPeriodCoverage(asset, periodMonth, rangeStart)]))
+  const evidenceById = new Map(assets.map((asset) => [String(asset.id), assetPeriodEvidence(asset, periodMonth, rangeStart)]))
   const presentAssets = assets.filter((asset) => coverageById.get(String(asset.id))?.present !== false)
   const coveredAssets = presentAssets.filter((asset) => coverageById.get(String(asset.id))?.covered)
   const uncheckedAssets = presentAssets.filter((asset) => !coverageById.get(String(asset.id))?.covered)
@@ -396,8 +396,8 @@ function ToolDetailContent({
           <span className="tool-detail-eyebrow">Informasi alat</span>
           <strong>{item.unit}{item.specification ? ` · ${item.specification}` : ''}</strong>
           <span>
-            {weekStart
-              ? `Status inspeksi mengikuti pekan ${periodLabel}. Serah terima alat pengganti tidak menggantikan inspeksi mingguan.`
+            {rangeStart
+              ? `Status inspeksi mengikuti rentang tanggal ${periodLabel}. Serah terima alat pengganti tidak menggantikan inspeksi.`
               : `Status inspeksi mengikuti periode ${periodLabel}. Serah terima alat pengganti dihitung sudah diinspeksi pada bulannya.`}
           </span>
         </div>
@@ -549,7 +549,7 @@ export default function UlpToolInspectionMatrix({
   isDefaultVehicle = false,
   vehicleLabel = '',
   month,
-  weekStart = null,
+  rangeStart = null,
   contractUuid,
   up3Uuid,
   ulpId,
@@ -571,10 +571,10 @@ export default function UlpToolInspectionMatrix({
   const editorInitRef = useRef(null)
   const columnCount = showInspections ? 8 : 7
   const periodMonth = month || currentConditionMonth()
-  const periodLabel = weekStart ? weekLabel(weekStart) : conditionMonthLabel(periodMonth)
+  const periodLabel = rangeStart ? rangeLabel(rangeStart) : conditionMonthLabel(periodMonth)
   const coverageSummary = useMemo(
-    () => summarizeAssetCoverage(assets, periodMonth, weekStart),
-    [assets, periodMonth, weekStart],
+    () => summarizeAssetCoverage(assets, periodMonth, rangeStart),
+    [assets, periodMonth, rangeStart],
   )
   const coverageByAsset = useMemo(
     () => new Map(coverageSummary.rows.map(({ asset, coverage }) => [String(asset.id), coverage])),
@@ -796,8 +796,8 @@ export default function UlpToolInspectionMatrix({
             </span>
             <span className="tool-inspection-overview-hint">
               {inspectionStatus === 'ready'
-                ? (weekStart
-                  ? `Unit fisik dihitung sekali per pekan. Inspeksi pada pekan ${periodLabel} dihitung sudah diinspeksi; serah terima pengganti tidak menggantikan inspeksi mingguan. Klik angka untuk menyaring daftar alat.`
+                ? (rangeStart
+                  ? `Unit fisik dihitung sekali per rentang tanggal. Inspeksi pada ${periodLabel} dihitung sudah diinspeksi; serah terima pengganti tidak menggantikan inspeksi. Klik angka untuk menyaring daftar alat.`
                   : `Unit fisik dihitung sekali. Inspeksi atau serah terima alat pengganti pada ${periodLabel} dihitung sudah diinspeksi. Klik angka untuk menyaring daftar alat.`)
                 : inspectionStatus === 'error'
                   ? 'Ringkasan inspeksi tidak tersedia.'
@@ -1178,7 +1178,7 @@ export default function UlpToolInspectionMatrix({
           <ToolDetailContent
             item={detailItem}
             month={periodMonth}
-            weekStart={weekStart}
+            rangeStart={rangeStart}
             assets={detailAssets}
             history={detailHistory}
             activeTab={detailModal?.tab || 'units'}

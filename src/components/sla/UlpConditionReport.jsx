@@ -8,19 +8,18 @@ import {
   correctPrescribedVehiclePlate, getUlpConditionReport, listUlpConditionOverview, saveUlpVehicleCondition, setPrescribedVehiclePlate,
 } from '../../data/ulpConditionRepository.js'
 import {
-  getInspectionWeekOverview,
-  getInspectionWeekUlp,
+  getInspectionRangeOverview,
+  getInspectionRangeUlp,
   getToolInspectionBundle,
-  listVehicleWeekInspections,
+  listVehicleRangeInspections,
 } from '../../data/toolInspectionRepository.js'
 import {
-  currentWeekStart,
-  defaultWeekStartForMonth,
-  isWeekStart,
-  weekLabel,
-  weekMonth,
-  weeksForMonth,
-} from '../../data/inspectionWeek.js'
+  defaultRangeStartForMonth,
+  isRangeStartForMonth,
+  pontianakToday,
+  rangeLabel,
+  rangesForMonth,
+} from '../../data/inspectionRange.js'
 import { toolIssueStatus } from '../../data/toolIssueWorkflow.js'
 import Icon from '../Icon.jsx'
 import UlpToolInspectionMatrix from './UlpToolInspectionMatrix.jsx'
@@ -68,9 +67,9 @@ export default function UlpConditionReport({
     return overviewEnabled ? '' : (ulps[0]?.uuid || '')
   })
   const [month, setMonth] = useState(initialMonth?.slice(0, 7) || currentConditionMonth())
-  const [weekStart, setWeekStart] = useState(() => defaultWeekStartForMonth(initialMonth?.slice(0, 7) || currentConditionMonth()))
-  const [weekOverview, setWeekOverview] = useState([])
-  const [weekUlp, setWeekUlp] = useState(null)
+  const [rangeStart, setRangeStart] = useState(() => defaultRangeStartForMonth(initialMonth?.slice(0, 7) || currentConditionMonth()))
+  const [rangeOverview, setRangeOverview] = useState([])
+  const [rangeUlp, setRangeUlp] = useState(null)
   const [bundle, setBundle] = useState(null)
   const [items, setItems] = useState([])
   const [baselineItems, setBaselineItems] = useState([])
@@ -107,11 +106,8 @@ export default function UlpConditionReport({
   const saveLock = useRef(false)
   const discardRef = useRef(null)
   const isOverview = canPickUlp && !ulpId && overviewEnabled
-  const weekOptions = useMemo(() => {
-    const options = weeksForMonth(month)
-    return options.includes(weekStart) ? options : [weekStart, ...options].filter(Boolean).sort()
-  }, [month, weekStart])
-  const future = month > currentConditionMonth() || weekStart > currentWeekStart()
+  const rangeOptions = useMemo(() => rangesForMonth(month), [month])
+  const future = month > currentConditionMonth() || rangeStart > pontianakToday()
   const editable = canManage && !future && !historical
   const canManagePlateNow = canManagePlate && !future && !historical
   const shownItems = historical?.snapshot.items ? applyMonthlyConditionDefaults(historical.snapshot.items) : items
@@ -189,7 +185,7 @@ export default function UlpConditionReport({
     }
     setToolStatus('loading')
     setToolError('')
-    getToolInspectionBundle({ contractId: contractUuid, up3Id: up3Uuid, ulpId, month, weekStart })
+    getToolInspectionBundle({ contractId: contractUuid, up3Id: up3Uuid, ulpId, month, rangeStart })
       .then((data) => {
         if (!active) return
         setToolBundle(data)
@@ -202,7 +198,7 @@ export default function UlpConditionReport({
         setToolStatus('error')
       })
     return () => { active = false }
-  }, [contractUuid, up3Uuid, ulpId, isOverview, toolReloadToken, month, weekStart])
+  }, [contractUuid, up3Uuid, ulpId, isOverview, toolReloadToken, month, rangeStart])
 
   useEffect(() => {
     let active = true
@@ -214,35 +210,35 @@ export default function UlpConditionReport({
       setVehicleInspectionStatus('idle')
       return undefined
     }
-    listVehicleWeekInspections({ contractId: contractUuid, up3Id: up3Uuid, ulpId, weekStart })
+    listVehicleRangeInspections({ contractId: contractUuid, up3Id: up3Uuid, ulpId, rangeStart })
       .then((rows) => { if (active) { setVehicleInspections(rows || []); setVehicleInspectionStatus('ready') } })
       .catch(() => { if (active) { setVehicleInspections([]); setVehicleInspectionStatus('error') } })
     return () => { active = false }
-  }, [contractUuid, up3Uuid, ulpId, weekStart, isOverview, vehicleInspectionReloadToken])
+  }, [contractUuid, up3Uuid, ulpId, rangeStart, isOverview, vehicleInspectionReloadToken])
 
   useEffect(() => {
     let active = true
-    if (!isOverview || !contractUuid || !up3Uuid || !weekStart) {
-      setWeekOverview([])
+    setRangeOverview([])
+    if (!isOverview || !contractUuid || !up3Uuid || !rangeStart) {
       return undefined
     }
-    getInspectionWeekOverview({ contractId: contractUuid, up3Id: up3Uuid, weekStart })
-      .then((rows) => { if (active) setWeekOverview(rows || []) })
-      .catch(() => { if (active) setWeekOverview([]) })
+    getInspectionRangeOverview({ contractId: contractUuid, up3Id: up3Uuid, rangeStart })
+      .then((rows) => { if (active) setRangeOverview(rows || []) })
+      .catch(() => { if (active) setRangeOverview([]) })
     return () => { active = false }
-  }, [contractUuid, up3Uuid, isOverview, weekStart])
+  }, [contractUuid, up3Uuid, isOverview, rangeStart])
 
   useEffect(() => {
     let active = true
-    if (isOverview || !contractUuid || !up3Uuid || !ulpId || !weekStart) {
-      setWeekUlp(null)
+    setRangeUlp(null)
+    if (isOverview || !contractUuid || !up3Uuid || !ulpId || !rangeStart) {
       return undefined
     }
-    getInspectionWeekUlp({ contractId: contractUuid, up3Id: up3Uuid, ulpId, weekStart })
-      .then((data) => { if (active) setWeekUlp(data || null) })
-      .catch(() => { if (active) setWeekUlp(null) })
+    getInspectionRangeUlp({ contractId: contractUuid, up3Id: up3Uuid, ulpId, rangeStart })
+      .then((data) => { if (active) setRangeUlp(data || null) })
+      .catch(() => { if (active) setRangeUlp(null) })
     return () => { active = false }
-  }, [contractUuid, up3Uuid, ulpId, isOverview, weekStart, toolReloadToken, vehicleInspectionReloadToken])
+  }, [contractUuid, up3Uuid, ulpId, isOverview, rangeStart, toolReloadToken, vehicleInspectionReloadToken])
 
   useEffect(() => {
     if (!bundle || !highlightIssueId) return
@@ -357,20 +353,15 @@ export default function UlpConditionReport({
   const changeMonth = (value) => {
     if (!/^\d{4}-\d{2}$/.test(value) || value === month || !canChangeContext()) return
     setMonth(value)
-    setWeekStart(defaultWeekStartForMonth(value))
+    setRangeStart(defaultRangeStartForMonth(value))
     setFocusedToolVehicleId(null)
     onMonthChange?.(`${value}-01`)
   }
-  const changeWeek = (value) => {
-    if (!isWeekStart(value) || value === weekStart || !canChangeContext()) return
-    setWeekStart(value)
+  const changeRange = (value) => {
+    if (!isRangeStartForMonth(value, month) || value === rangeStart || !canChangeContext()) return
+    setRangeStart(value)
     setHistorical(null)
     setFocusedToolVehicleId(null)
-    const targetMonth = weekMonth(value)
-    if (targetMonth !== month) {
-      setMonth(targetMonth)
-      onMonthChange?.(`${targetMonth}-01`)
-    }
   }
   const updateItem = (key, patch) => {
     if (saveLock.current || !editable) return
@@ -618,9 +609,9 @@ export default function UlpConditionReport({
         <label className="uc-context-field uc-period-field">Periode
           <input type="month" value={month} disabled={saving} onChange={(event) => changeMonth(event.target.value)} />
         </label>
-        <label className="uc-context-field uc-week-field">Pekan
-          <select value={weekStart} disabled={saving || Boolean(historical)} onChange={(event) => changeWeek(event.target.value)}>
-            {weekOptions.map((week) => <option key={week} value={week}>{weekLabel(week)}</option>)}
+        <label className="uc-context-field uc-range-field">Rentang Tanggal
+          <select value={rangeStart} disabled={saving || Boolean(historical)} onChange={(event) => changeRange(event.target.value)}>
+            {rangeOptions.map((range) => <option key={range} value={range}>{rangeLabel(range)}</option>)}
           </select>
         </label>
       </div>
@@ -694,7 +685,7 @@ export default function UlpConditionReport({
                   ? `Inspeksi terakhir ${timestamp(selectedLastInspection.inspected_at)} · ${selectedLastInspection.condition === 'DAMAGED' ? 'Rusak' : 'Baik'} · ${selectedLastInspection.inspected_by_name || 'Petugas'}`
                   : vehicleInspectionStatus === 'loading' ? 'Memuat inspeksi...'
                     : vehicleInspectionStatus === 'error' ? 'Inspeksi gagal dimuat.'
-                      : `Belum ada inspeksi pada pekan ${weekLabel(weekStart)}`}
+                      : `Belum ada inspeksi pada ${rangeLabel(rangeStart)}`}
               </span>
               </div>
               <div className="uc-vehicle-inspection-actions">
@@ -846,7 +837,7 @@ export default function UlpConditionReport({
               isDefaultVehicle={selectedIsDefault && !vehicleItemsDirty}
               vehicleLabel={selectedVehicle.plate_display || selectedVehicle.label}
               month={month}
-              weekStart={weekStart}
+              rangeStart={rangeStart}
               contractUuid={contractUuid}
               up3Uuid={up3Uuid}
               ulpId={ulpId}
@@ -893,21 +884,21 @@ export default function UlpConditionReport({
         )}
       </div>
     ) : loading ? <div className="uc-empty" role="status">Memuat penetapan dan laporan kendaraan...</div> : isOverview ? <div className="uc-overview">
-      <div className="uc-section-title"><h3>Ringkasan {conditionMonthLabel(month)}</h3><span>Pekan {weekLabel(weekStart)} · {overview.length} ULP</span></div>
+      <div className="uc-section-title"><h3>Ringkasan {conditionMonthLabel(month)}</h3><span>Tanggal {rangeLabel(rangeStart)} · {overview.length} ULP</span></div>
       <div className="uc-scroll"><table className="uc-table uc-table--overview"><thead><tr><th>ULP</th><th>Kendaraan Ditetapkan</th><th>Kelengkapan Rekap</th><th>Inspeksi Alat</th><th>Inspeksi Kendaraan</th><th>Hasil</th><th /></tr></thead><tbody>{overview.map((row) => {
-        const weekRow = weekOverview.find((item) => item.ulp_id === row.ulp_id)
-        const toolInspected = Number(weekRow?.tool_inspected ?? 0)
-        const toolUninspected = Number(weekRow?.tool_uninspected ?? 0)
-        const vehicleInspected = Number(weekRow?.vehicle_inspected ?? 0)
-        const vehicleUninspected = Number(weekRow?.vehicle_uninspected ?? 0)
-        const toolTitle = `${weekRow?.tool_inspected ?? 0} dari ${weekRow?.tool_total ?? 0} unit fisik alat sudah diinspeksi · pekan ${weekLabel(weekStart)}`
-        const vehicleTitle = `${weekRow?.vehicle_inspected ?? 0} dari ${weekRow?.vehicle_total ?? 0} kendaraan sudah diinspeksi · pekan ${weekLabel(weekStart)}`
+        const rangeRow = rangeOverview.find((item) => item.ulp_id === row.ulp_id)
+        const toolInspected = Number(rangeRow?.tool_inspected ?? 0)
+        const toolUninspected = Number(rangeRow?.tool_uninspected ?? 0)
+        const vehicleInspected = Number(rangeRow?.vehicle_inspected ?? 0)
+        const vehicleUninspected = Number(rangeRow?.vehicle_uninspected ?? 0)
+        const toolTitle = `${rangeRow?.tool_inspected ?? 0} dari ${rangeRow?.tool_total ?? 0} unit fisik alat sudah diinspeksi · ${rangeLabel(rangeStart)}`
+        const vehicleTitle = `${rangeRow?.vehicle_inspected ?? 0} dari ${rangeRow?.vehicle_total ?? 0} kendaraan sudah diinspeksi · ${rangeLabel(rangeStart)}`
         return <tr key={row.ulp_id}>
           <td><strong>{ulps.find((unit) => unit.uuid === row.ulp_id)?.displayName || 'ULP'}</strong></td>
           <td>{row.vehicle_count} kendaraan</td>
           <td>{row.filled_count} / {row.items_count} diisi</td>
           <td className="uc-inspection-cell">
-            {weekRow ? (
+            {rangeRow ? (
               <div className="uc-inspection-counts uc-inspection-counts--compact" title={toolTitle}>
                 <span className={toolInspected > 0 ? 'is-done' : ''}><strong>{toolInspected}</strong> selesai</span>
                 <span className="uc-inspection-sep" aria-hidden="true">·</span>
@@ -916,7 +907,7 @@ export default function UlpConditionReport({
             ) : <span className="uc-inspection-caption">-</span>}
           </td>
           <td className="uc-inspection-cell">
-            {weekRow ? (
+            {rangeRow ? (
               <div className="uc-inspection-counts uc-inspection-counts--compact" title={vehicleTitle}>
                 <span className={vehicleInspected > 0 ? 'is-done' : ''}><strong>{vehicleInspected}</strong> selesai</span>
                 <span className="uc-inspection-sep" aria-hidden="true">·</span>
@@ -930,16 +921,16 @@ export default function UlpConditionReport({
       })}{!overview.length && <tr><td colSpan={7}>Belum ada ULP pada scope ini.</td></tr>}</tbody></table></div>
       <p className="uc-footnote">Hasil hanya menunjukkan kesesuaian kendaraan dan alat terhadap template. Tidak mengubah nilai atau indikator SLA.</p>
     </div> : bundle && !bundle.vehicles.length ? <div className="uc-empty"><h3>Kendaraan belum ditetapkan</h3><p>Belum ada kendaraan untuk {unitName} pada {conditionMonthLabel(month)}. Admin UP3 perlu menetapkan kendaraan beserta penugasan dan template alatnya terlebih dahulu.</p></div> : bundle ? <>
-      <div className="uc-reference"><div><span>Unit Layanan</span><strong>{unitName}</strong></div><div><span>Periode</span><strong>{conditionMonthLabel(month)}</strong></div><div><span>Pekan</span><strong>{weekLabel(weekStart)}</strong></div><div><span>{historical ? `Riwayat revisi ${historical.revision}` : 'Hasil Pemeriksaan'}</span><Status value={summary.status} /></div></div>
+      <div className="uc-reference"><div><span>Unit Layanan</span><strong>{unitName}</strong></div><div><span>Periode</span><strong>{conditionMonthLabel(month)}</strong></div><div><span>Rentang Tanggal</span><strong>{rangeLabel(rangeStart)}</strong></div><div><span>{historical ? `Riwayat revisi ${historical.revision}` : 'Hasil Pemeriksaan'}</span><Status value={summary.status} /></div></div>
       <div className="uc-summary" aria-live="polite"><div><strong>{summary.vehicleCount}</strong><span>Kendaraan Ditetapkan</span></div><div><strong>{summary.filled}<small>/{summary.total}</small></strong><span>Kondisi Terisi</span></div><div className={summary.failed ? 'uc-summary--danger' : ''}><strong>{summary.failed}</strong><span>Item Perlu Perhatian</span></div><div><strong>{summary.missingPlates}</strong><span>Nopol Belum Dilengkapi</span></div></div>
-      {!historical && weekUlp && (
-        <div className="uc-week-summary" role="status">
-          <strong>Inspeksi pekan {weekLabel(weekStart)}</strong>
-          <span className={weekUlp.tool_uninspected > 0 ? 'is-warning' : ''}>Alat: <b>{weekUlp.tool_inspected} selesai · {weekUlp.tool_uninspected} belum</b></span>
-          <span className={weekUlp.vehicle_uninspected > 0 ? 'is-warning' : ''}>Kendaraan: <b>{weekUlp.vehicle_inspected} selesai · {weekUlp.vehicle_uninspected} belum</b></span>
+      {!historical && rangeUlp && (
+        <div className="uc-range-summary" role="status">
+          <strong>Inspeksi {rangeLabel(rangeStart)}</strong>
+          <span className={rangeUlp.tool_uninspected > 0 ? 'is-warning' : ''}>Alat: <b>{rangeUlp.tool_inspected} selesai · {rangeUlp.tool_uninspected} belum</b></span>
+          <span className={rangeUlp.vehicle_uninspected > 0 ? 'is-warning' : ''}>Kendaraan: <b>{rangeUlp.vehicle_inspected} selesai · {rangeUlp.vehicle_uninspected} belum</b></span>
         </div>
       )}
-      <p className="uc-instruction">Alur kerusakan: K3 melaporkan → Koordinator ULP memverifikasi → Koordinator Area menyetujui dan menyerahkan alat → Koordinator ULP menerima dan menyerahkan kepada K3 → K3 mengonfirmasi penerimaan akhir. Serah Terima pengganti dengan bukti dihitung sebagai pemeriksaan pada bulan penerimaan setelah K3 mengonfirmasi alat diterima. Kondisi awal Baik bukan berarti sudah diperiksa; pemantauan inspeksi mengikuti pekan Senin–Minggu yang dipilih dan serah terima pengganti tidak menggantikan inspeksi mingguan.</p>
+      <p className="uc-instruction">Alur kerusakan: K3 melaporkan → Koordinator ULP memverifikasi → Koordinator Area menyetujui dan menyerahkan alat → Koordinator ULP menerima dan menyerahkan kepada K3 → K3 mengonfirmasi penerimaan akhir. Serah Terima pengganti dengan bukti dihitung sebagai pemeriksaan pada bulan penerimaan setelah K3 mengonfirmasi alat diterima. Kondisi awal Baik bukan berarti sudah diperiksa; pemantauan inspeksi mengikuti rentang tanggal di dalam bulan yang dipilih (1–7, 8–14, 15–21, 22–28, 29–akhir bulan), inspeksi bulan sebelumnya tidak dihitung ke bulan ini, dan serah terima pengganti tidak menggantikan inspeksi.</p>
       {future && <p className="uc-alert">Periode mendatang hanya untuk melihat penetapan. Nopol dan kondisi belum dapat disimpan dari periode ini.</p>}
       {historical && <p className="uc-alert">Melihat riwayat {timestamp(historical.created_at)}. <button type="button" className="sla-btn" onClick={() => setHistorical(null)}>Kembali ke Laporan Terkini</button></p>}
       {!historical && toolStatus === 'error' && <p className="uc-alert">Rincian inspeksi per unit tidak dapat dimuat: {toolError}</p>}
@@ -1030,7 +1021,7 @@ export default function UlpConditionReport({
           const percentage = vehicleSummary.total ? Math.round(vehicleSummary.filled / vehicleSummary.total * 100) : 0
           const inspection = historical ? null : bundle.inspection_summary?.find((row) => row.vehicle_id === vehicle.id)
           const vehicleIssueCount = canVerifyIssue ? (inspection?.open_issues ?? 0) : 0
-          const weekVehicle = historical || !weekUlp?.vehicles ? null : weekUlp.vehicles.find((item) => String(item.vehicle_id) === String(vehicle.id))
+          const rangeVehicle = historical || !rangeUlp?.vehicles ? null : rangeUlp.vehicles.find((item) => String(item.vehicle_id) === String(vehicle.id))
           return <button type="button" key={vehicle.id} className={`uc-vehicle-card is-${badge.tone}`} onClick={() => openVehicle(vehicle.id)}>
             <span className="uc-vehicle-card-main">
               <span className="uc-vehicle-card-label">{vehicle.label}</span>
@@ -1047,15 +1038,15 @@ export default function UlpConditionReport({
               )}
               {isDefault && <span className="uc-status uc-status--default">Default 100%</span>}
               {vehicleIssueCount > 0 && <span className="uc-status uc-status--non_compliant">{vehicleIssueCount} issue unit</span>}
-              {!historical && (weekVehicle ? <>
-                <span className="uc-vehicle-card-reasons">Inspeksi pekan {weekLabel(weekStart)}: alat {weekVehicle.tool_inspected}/{weekVehicle.tool_total} · kendaraan {weekVehicle.vehicle_inspected ? 'sudah diinspeksi' : 'belum diinspeksi'}</span>
-                <span className={`uc-status uc-status--${weekVehicle.tool_uninspected > 0 || !weekVehicle.vehicle_inspected ? 'draft' : 'compliant'}`}>
+              {!historical && (rangeVehicle ? <>
+                <span className="uc-vehicle-card-reasons">Inspeksi {rangeLabel(rangeStart)}: alat {rangeVehicle.tool_inspected}/{rangeVehicle.tool_total} · kendaraan {rangeVehicle.vehicle_inspected ? 'sudah diinspeksi' : 'belum diinspeksi'}</span>
+                <span className={`uc-status uc-status--${rangeVehicle.tool_uninspected > 0 || !rangeVehicle.vehicle_inspected ? 'draft' : 'compliant'}`}>
                   {[
-                    weekVehicle.tool_uninspected > 0 ? `${weekVehicle.tool_uninspected} alat belum diinspeksi` : null,
-                    !weekVehicle.vehicle_inspected ? 'Kendaraan belum diinspeksi' : null,
-                  ].filter(Boolean).join(' · ') || 'Alat & kendaraan sudah diinspeksi pekan ini'}
+                    rangeVehicle.tool_uninspected > 0 ? `${rangeVehicle.tool_uninspected} alat belum diinspeksi` : null,
+                    !rangeVehicle.vehicle_inspected ? 'Kendaraan belum diinspeksi' : null,
+                  ].filter(Boolean).join(' · ') || 'Alat & kendaraan sudah diinspeksi pada rentang ini'}
                 </span>
-              </> : <span className="uc-status uc-status--draft">Ringkasan inspeksi pekan belum tersedia</span>)}
+              </> : <span className="uc-status uc-status--draft">Ringkasan inspeksi rentang tanggal belum tersedia</span>)}
               {reasons.length > 0 && <span className="uc-vehicle-card-reasons">{reasons.join(' · ')}</span>}
             </span>
             <span className="uc-vehicle-card-progress">
