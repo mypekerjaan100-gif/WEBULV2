@@ -285,6 +285,23 @@ export default function UlpConditionReport({
   }, [discardPrompt])
 
   const canChangeContext = () => !saveLock.current && !panelEditor.busy && ((!dirty && !panelEditor.dirty) || window.confirm('Isian kendaraan belum disimpan. Tinggalkan perubahan?'))
+  const canReturnToOverview = Boolean(canPickUlp && overviewEnabled && !isOverview)
+  const returnToOverview = () => {
+    if (!canReturnToOverview || !canChangeContext()) return
+    setSelectedVehicleId(null)
+    setFocusedToolVehicleId(null)
+    setHighlightIssueId(null)
+    setVehicleSearch('')
+    setVehicleFilter('all')
+    setHistorical(null)
+    setModalError('')
+    setModalMessage('')
+    setDiscardPrompt(false)
+    setPlateEdit(null)
+    setVehicleInspectionOpen(false)
+    setVehicleResultOpen(false)
+    setUlpId('')
+  }
   const changeUlp = (value) => {
     if (value === ulpId || !canChangeContext()) return
     setUlpId(value)
@@ -547,6 +564,19 @@ export default function UlpConditionReport({
         </label>
       </div>
     </header>
+
+    {canReturnToOverview && (
+      <div className="uc-page-nav">
+        <button
+          type="button"
+          className="sla-btn uc-page-back"
+          disabled={saving || panelEditor.busy || vehicleInspectionBusy.busy}
+          onClick={returnToOverview}
+        >
+          <Icon name="arrow-left" size={14} />Kembali ke Alat &amp; Kendaraan
+        </button>
+      </div>
+    )}
 
     {error && <div className="uc-alert uc-alert--error" role="alert">{error}<button type="button" className="sla-btn" disabled={saving} onClick={() => { if (canChangeContext()) setReloadToken((value) => value + 1) }}>Muat Ulang</button></div>}
     {canVerifyIssue && issueWorkflowRole && <CoordinatorToolIssues contractId={contractUuid} up3Id={up3Uuid} ulpId={ulpId} vehicleId={selectedVehicleId} units={units} mode={issueWorkflowRole} reloadToken={toolReloadToken} onChanged={handleToolChanged} />}

@@ -13156,6 +13156,32 @@ button.lembur-profile-thumb > img { display: block; width: 100%; height: 100%; o
 }
 
 .uc-page-back { min-height: 36px; }
+.uc-page-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.uc-page-nav .uc-page-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 9px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 11.5px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.uc-page-nav .uc-page-back:hover {
+  border-color: var(--color-primary);
+  background: var(--primary-subtle);
+  color: var(--color-primary);
+}
+.uc-page-nav .uc-page-back:disabled { cursor: not-allowed; opacity: .6; }
 .uc-vehicle-hero .uc-page-back {
   min-height: 32px;
   padding: 0 10px;
