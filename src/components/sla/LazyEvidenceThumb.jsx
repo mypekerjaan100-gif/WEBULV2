@@ -6,6 +6,8 @@ export default function LazyEvidenceThumb({
   error = false,
   onRequest,
   alt = '',
+  imgClassName = '',
+  title = '',
   loadingClassName = 'lembur-evidence-loading',
   loadingLabel = 'Memuat foto...',
   errorLabel = 'Foto gagal dimuat',
@@ -28,6 +30,8 @@ export default function LazyEvidenceThumb({
     return () => observer.disconnect()
   }, [error, evidenceId, onRequest, url])
 
-  if (url) return <img src={url} alt={alt} loading="lazy" decoding="async" />
-  return <span ref={holderRef} className={loadingClassName}>{error ? errorLabel : loadingLabel}</span>
+  if (url) {
+    return <img src={url} alt={alt} className={imgClassName || undefined} title={title || undefined} loading="lazy" decoding="async" />
+  }
+  return <span ref={holderRef} className={loadingClassName} title={title || undefined}>{error ? errorLabel : loadingLabel}</span>
 }

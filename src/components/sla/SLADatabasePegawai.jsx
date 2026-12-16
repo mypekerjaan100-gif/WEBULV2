@@ -41,6 +41,8 @@ import {
   submitEditWithSnapshot,
   toRpcProposed,
 } from '../../data/employeeMutationRepository.js'
+import LazyEvidenceThumb from './LazyEvidenceThumb.jsx'
+import { useLazyEmployeePhotoUrls } from './useLazyEmployeePhotoUrls.js'
 
 const inputClass = 'sla-input sla-input-text'
 const PAGE_SIZE = 20
@@ -164,7 +166,11 @@ export default function SLADatabasePegawai({
   const [importProcessing, setImportProcessing] = useState(false)
   const [importResult, setImportResult] = useState(null)
   const [photoByEmployee, setPhotoByEmployee] = useState({})
-  const [photoUrls, setPhotoUrls] = useState({})
+  const {
+    urls: photoUrls,
+    errors: photoErrors,
+    ensure: ensurePhotoUrl,
+  } = useLazyEmployeePhotoUrls(orgMap?.contractUuid ?? '')
   // Viewer foto profil pada detail: { name, photoId, url, loading, error }.
   const [photoViewer, setPhotoViewer] = useState(null)
   useEffect(() => {
@@ -180,16 +186,16 @@ export default function SLADatabasePegawai({
     if (!photo) return
     const cached = photoUrls[photo.id] ?? null
     setPhotoViewer({ name, photoId: photo.id, url: cached, loading: !cached, error: '' })
-    import('../../data/employeePhotoRepository.js')
-      .then(({ createEmployeePhotoSignedUrl }) => createEmployeePhotoSignedUrl(photo.id))
-      .then(({ signedUrl }) => {
-        setPhotoViewer((prev) => (prev?.photoId === photo.id ? { ...prev, url: signedUrl, loading: false } : prev))
-      })
-      .catch((error) => {
+    if (cached) return
+    ensurePhotoUrl(photo.id).then((signedUrl) => {
+      if (!signedUrl) {
         setPhotoViewer((prev) => (prev?.photoId === photo.id
-          ? { ...prev, loading: false, error: error.message || 'Foto gagal dimuat.' }
+          ? { ...prev, loading: false, error: 'Foto gagal dimuat.' }
           : prev))
-      })
+        return
+      }
+      setPhotoViewer((prev) => (prev?.photoId === photo.id ? { ...prev, url: signedUrl, loading: false } : prev))
+    })
   }
   const [photoStaged, setPhotoStaged] = useState(null)
   const [photoBusy, setPhotoBusy] = useState(false)
@@ -505,36 +511,6 @@ export default function SLADatabasePegawai({
   const visibleRows = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize)
   const startRow = filtered.length > 0 ? (currentPage - 1) * pageSize + 1 : 0
   const endRow = Math.min(currentPage * pageSize, filtered.length)
-
-  // Signed URL dimuat per halaman terlihat, bukan 60 foto pertama global,
-  // agar foto pegawai di halaman/filter mana pun tetap muncul.
-  const visiblePhotoIds = useMemo(() => {
-    const ids = []
-    for (const row of visibleRows) {
-      if (row.employee) {
-        const active = (photoByEmployee[row.employee.id] ?? []).find((photo) => photo.status === 'ACTIVE')
-        if (active) ids.push(active.id)
-      } else if (row.addPending) {
-        const pendingId = row.request.rawProposed?.photo_asset_id ?? row.request.proposed?.photoAssetId ?? ''
-        if (pendingId) ids.push(pendingId)
-      }
-    }
-    return [...new Set(ids)]
-  }, [visibleRows, photoByEmployee])
-  const visiblePhotoKey = visiblePhotoIds.join(',')
-  useEffect(() => {
-    let cancelled = false
-    if (!visiblePhotoKey) return undefined
-    import('../../data/employeePhotoRepository.js')
-      .then(({ createEmployeePhotoSignedUrls }) => createEmployeePhotoSignedUrls(visiblePhotoKey.split(',')))
-      .then((urls) => {
-        if (cancelled) return
-        // Pertahankan URL lama bila refresh gagal sebagian agar foto tidak kedip hilang.
-        setPhotoUrls((prev) => ({ ...prev, ...urls }))
-      })
-      .catch(() => {})
-    return () => { cancelled = true }
-  }, [visiblePhotoKey])
 
   const exportMasterPegawai = () => {
     const columns = [
@@ -1046,18 +1022,24 @@ export default function SLADatabasePegawai({
               {pendingPhotoId && (
                 <div className="sp-pegawai-photo-actions">
                   <span className="sla-context-label">Foto usulan</span>
-                  {pendingPhotoUrl ? (
-                    <img src={pendingPhotoUrl} alt="Foto usulan pegawai" className="sp-pegawai-photo sp-pegawai-photo-thumb" loading="lazy" decoding="async" />
-                  ) : (
-                    <span className="sp-pegawai-photo sp-pegawai-photo-thumb sp-pegawai-photo-placeholder">?</span>
-                  )}
+                  <LazyEvidenceThumb
+                    evidenceId={pendingPhotoId}
+                    url={pendingPhotoUrl}
+                    error={Boolean(photoErrors[pendingPhotoId])}
+                    onRequest={ensurePhotoUrl}
+                    alt="Foto usulan pegawai"
+                    imgClassName="sp-pegawai-photo sp-pegawai-photo-thumb"
+                    loadingClassName="sp-pegawai-photo sp-pegawai-photo-thumb sp-pegawai-photo-placeholder"
+                    loadingLabel="?"
+                    errorLabel="?"
+                  />
                 </div>
               )}
             </div>
           )}
           <div className="sla-context-field sp-pegawai-photo-field">
             <span className="sla-context-label">Foto Pegawai</span>
-            {viewPhoto && viewPhotoUrl ? (
+            {viewPhoto ? (
               <button
                 type="button"
                 className="sp-pegawai-photo-zoom"
@@ -1065,12 +1047,16 @@ export default function SLADatabasePegawai({
                 aria-label={`Perbesar foto pegawai ${data.name}`}
                 title="Klik untuk memperbesar"
               >
-                <img
-                  src={viewPhotoUrl}
+                <LazyEvidenceThumb
+                  evidenceId={viewPhoto.id}
+                  url={viewPhotoUrl}
+                  error={Boolean(photoErrors[viewPhoto.id])}
+                  onRequest={ensurePhotoUrl}
                   alt={`Foto pegawai ${data.name}`}
-                  className="sp-pegawai-photo sp-pegawai-photo-large"
-                  loading="lazy"
-                  decoding="async"
+                  imgClassName="sp-pegawai-photo sp-pegawai-photo-large"
+                  loadingClassName="sp-pegawai-photo sp-pegawai-photo-large sp-pegawai-photo-placeholder"
+                  loadingLabel={photoInitials(data.name)}
+                  errorLabel={photoInitials(data.name)}
                 />
                 <span className="sla-table-hint">Klik untuk memperbesar</span>
               </button>
@@ -1174,13 +1160,17 @@ export default function SLADatabasePegawai({
                     loading="lazy"
                     decoding="async"
                   />
-                ) : editExistingPhoto && editExistingUrl ? (
-                  <img
-                    src={editExistingUrl}
+                ) : editExistingPhoto ? (
+                  <LazyEvidenceThumb
+                    evidenceId={editExistingPhoto.id}
+                    url={editExistingUrl}
+                    error={Boolean(photoErrors[editExistingPhoto.id])}
+                    onRequest={ensurePhotoUrl}
                     alt={`Foto pegawai ${form.name || ''}`}
-                    className="sp-pegawai-photo sp-pegawai-photo-drop"
-                    loading="lazy"
-                    decoding="async"
+                    imgClassName="sp-pegawai-photo sp-pegawai-photo-drop"
+                    loadingClassName="sp-pegawai-photo sp-pegawai-photo-drop sp-pegawai-photo-placeholder"
+                    loadingLabel={photoInitials(form.name)}
+                    errorLabel={photoInitials(form.name)}
                   />
                 ) : (
                   <span className="sp-pegawai-photo sp-pegawai-photo-drop sp-pegawai-photo-placeholder" aria-label="Foto belum tersedia">
@@ -1535,8 +1525,18 @@ export default function SLADatabasePegawai({
           <RequestMeta req={detail.row.request} />
           <div className="sla-context-field sp-pegawai-photo-field">
             <span className="sla-context-label">Foto Pegawai (pengajuan)</span>
-            {stagedUrl ? (
-              <img src={stagedUrl} alt={`Foto pengajuan ${data.name}`} className="sp-pegawai-photo sp-pegawai-photo-large" loading="lazy" decoding="async" />
+            {stagedId ? (
+              <LazyEvidenceThumb
+                evidenceId={stagedId}
+                url={stagedUrl}
+                error={Boolean(photoErrors[stagedId])}
+                onRequest={ensurePhotoUrl}
+                alt={`Foto pengajuan ${data.name}`}
+                imgClassName="sp-pegawai-photo sp-pegawai-photo-large"
+                loadingClassName="sp-pegawai-photo sp-pegawai-photo-large sp-pegawai-photo-placeholder"
+                loadingLabel={photoInitials(data.name)}
+                errorLabel={photoInitials(data.name)}
+              />
             ) : (
               <span className="sp-pegawai-photo sp-pegawai-photo-placeholder">{photoInitials(data.name)}</span>
             )}
@@ -1573,8 +1573,18 @@ export default function SLADatabasePegawai({
             {(reqStagedUrl || reqStagedMeta || reqStagedId) && (
               <div className="sla-context-field sp-pegawai-photo-field">
                 <span className="sla-context-label">Foto Pegawai (pengajuan)</span>
-                {reqStagedUrl ? (
-                  <img src={reqStagedUrl} alt="Foto pengajuan pegawai" className="sp-pegawai-photo sp-pegawai-photo-large" loading="lazy" decoding="async" />
+                {reqStagedId ? (
+                  <LazyEvidenceThumb
+                    evidenceId={reqStagedId}
+                    url={reqStagedUrl}
+                    error={Boolean(photoErrors[reqStagedId])}
+                    onRequest={ensurePhotoUrl}
+                    alt="Foto pengajuan pegawai"
+                    imgClassName="sp-pegawai-photo sp-pegawai-photo-large"
+                    loadingClassName="sp-pegawai-photo sp-pegawai-photo-large sp-pegawai-photo-placeholder"
+                    loadingLabel="?"
+                    errorLabel="?"
+                  />
                 ) : (
                   <span className="sp-pegawai-photo sp-pegawai-photo-placeholder">?</span>
                 )}
@@ -2285,21 +2295,18 @@ export default function SLADatabasePegawai({
               return (
                 <tr key={row.key}>
                   <td>
-                    {rowPhoto && rowPhotoUrl ? (
-                      <img
-                        src={rowPhotoUrl}
+                    {rowPhoto || pendingAddPhotoId ? (
+                      <LazyEvidenceThumb
+                        evidenceId={rowPhoto?.id || pendingAddPhotoId}
+                        url={rowPhoto ? rowPhotoUrl : pendingAddPhotoUrl}
+                        error={Boolean(photoErrors[rowPhoto?.id || pendingAddPhotoId])}
+                        onRequest={ensurePhotoUrl}
                         alt={`Foto ${data.name}`}
-                        className="sp-pegawai-photo sp-pegawai-photo-thumb"
-                        loading="lazy"
-                        decoding="async"
-                      />
-                    ) : pendingAddPhotoUrl ? (
-                      <img
-                        src={pendingAddPhotoUrl}
-                        alt={`Foto ${data.name}`}
-                        className="sp-pegawai-photo sp-pegawai-photo-thumb"
-                        loading="lazy"
-                        decoding="async"
+                        title={rowPhoto ? 'Foto pegawai' : 'Foto usulan'}
+                        imgClassName="sp-pegawai-photo sp-pegawai-photo-thumb"
+                        loadingClassName="sp-pegawai-photo sp-pegawai-photo-thumb sp-pegawai-photo-placeholder"
+                        loadingLabel={photoInitials(data.name)}
+                        errorLabel={photoInitials(data.name)}
                       />
                     ) : (
                       <span

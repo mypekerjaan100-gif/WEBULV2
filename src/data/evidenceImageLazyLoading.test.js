@@ -28,6 +28,16 @@ assert.ok(!lembur.includes('Promise.all(forms.map(async (entry) => {'), 'Tidak b
 assert.ok(lembur.includes('<LazyEvidenceThumb evidenceId={entry.id} url={detailEvidenceUrls[entry.id]}'), 'Thumbnail detail harus memakai komponen lazy')
 assert.ok(lembur.includes('url={leaveHistoryUrls[entry.id]}'), 'Thumbnail form cuti harus memakai komponen lazy')
 
+const lazyEmployeeHook = read('../components/sla/useLazyEmployeePhotoUrls.js')
+assert.ok(lazyEmployeeHook.includes('createEmployeePhotoSignedUrl(photoId)'), 'Foto pegawai harus memakai signed URL yang di-cache repository')
+assert.ok(lazyEmployeeHook.includes('pendingRef.current.has(photoId)'), 'Permintaan foto pegawai yang sama tidak boleh dobel')
+assert.ok(lazyEmployeeHook.includes('setErrors((prev) => ({ ...prev, [photoId]: true }))'), 'Error foto pegawai harus per foto')
+const pegawaiLazy = read('../components/sla/SLADatabasePegawai.jsx')
+assert.ok(pegawaiLazy.includes('useLazyEmployeePhotoUrls(orgMap?.contractUuid'), 'Tabel pegawai harus memakai hook foto lazy')
+assert.ok(pegawaiLazy.includes('onRequest={ensurePhotoUrl}'), 'Thumbnail pegawai harus meminta URL saat mendekati layar')
+assert.ok(!pegawaiLazy.includes('visiblePhotoKey'), 'Tidak boleh meminta semua URL foto satu halaman sekaligus')
+assert.ok(!pegawaiLazy.includes('createEmployeePhotoSignedUrls'), 'Tidak boleh memuat semua URL foto halaman sekaligus')
+
 const toolEvidence = read('../components/sla/ToolEvidence.jsx')
 assert.ok(toolEvidence.includes('loading="lazy" decoding="async"'), 'Foto bukti alat harus lazy dan async')
 const vehicleResult = read('../components/sla/VehicleInspectionResultModal.jsx')
