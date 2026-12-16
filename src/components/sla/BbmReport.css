@@ -27,7 +27,7 @@
 :root[data-theme='dark'] .bbm-zoom output{color:#d9f1e8}
 :root[data-theme='dark'] .bbm-zoom button{color:#8bd8c0}
 :root[data-theme='dark'] .bbm-zoom button:hover:not(:disabled){background:#173b33}
-@media print{.bbm-paper{zoom:1 !important}.bbm-zoom{display:none !important}.bbm-row-actions,.bbm-clear{display:none !important}.bbm-grid .bbm-cs-trigger.is-compact svg,.bbm-grid .mdp-trigger.is-compact .mdp-trigger-icon,.bbm-grid .mdp-trigger.is-compact .mdp-trigger-caret{display:none !important}.bbm-grid .mdp-trigger.is-compact{padding:0}}
+@media print{.bbm-paper{zoom:1 !important}.bbm-zoom{display:none !important}.bbm-actions-head,.bbm-actions-cell,.bbm-row-actions,.bbm-clear{display:none !important}.bbm-grid .bbm-cs-trigger.is-compact svg,.bbm-grid .mdp-trigger.is-compact .mdp-trigger-icon,.bbm-grid .mdp-trigger.is-compact .mdp-trigger-caret{display:none !important}.bbm-grid .mdp-trigger.is-compact{padding:0}}
 .bbm-scroll{overflow-x:auto;border:1px solid #bdc9d1;background:#e8edf0;padding:18px;max-width:100%}
 .bbm-paper{width:1370px;min-width:1370px;box-sizing:border-box;margin:0 auto;padding:28px 24px;background:white;color:#16242b;box-shadow:0 2px 7px #0001;font-family:Arial,sans-serif;font-size:12px}
 .bbm-heading{text-align:center;margin-bottom:24px}
@@ -71,8 +71,9 @@
 .bbm-photo label{position:relative;overflow:hidden}
 .bbm-photo input[type=file]{position:absolute;inset:0;opacity:0;cursor:pointer;padding:0;width:100%}
 .bbm-photo label:focus-within{outline:2px solid #18886c}
-.bbm-amount{position:relative;background:#f1f5f6;font-variant-numeric:tabular-nums;text-align:right;padding-right:6px}
-.bbm-row-actions{position:absolute;z-index:1;top:50%;right:3px;display:inline-flex;gap:2px;margin:0;padding:2px;border-radius:4px;background:rgba(241,245,246,.96);opacity:0;transform:translateY(-50%);transition:opacity .15s}
+.bbm-amount{background:#f1f5f6;font-variant-numeric:tabular-nums;text-align:right;padding-right:6px}
+.bbm-actions-cell{background:#f1f5f6;padding:0 1px;text-align:center;white-space:nowrap}
+.bbm-row-actions{display:inline-flex;align-items:center;gap:2px;margin:0;padding:1px;border-radius:4px;opacity:0;transition:opacity .15s}
 .bbm-grid tbody tr:hover .bbm-row-actions,.bbm-grid tbody tr:focus-within .bbm-row-actions{opacity:1}
 .bbm-row-actions .bbm-add{color:#0a6b57}
 .bbm-row-actions .bbm-remove{color:#c0392f}
