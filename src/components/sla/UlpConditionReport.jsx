@@ -549,7 +549,7 @@ export default function UlpConditionReport({
     </header>
 
     {error && <div className="uc-alert uc-alert--error" role="alert">{error}<button type="button" className="sla-btn" disabled={saving} onClick={() => { if (canChangeContext()) setReloadToken((value) => value + 1) }}>Muat Ulang</button></div>}
-    {canVerifyIssue && issueWorkflowRole && <CoordinatorToolIssues contractId={contractUuid} up3Id={up3Uuid} ulpId={ulpId} units={units} mode={issueWorkflowRole} reloadToken={toolReloadToken} onChanged={handleToolChanged} />}
+    {canVerifyIssue && issueWorkflowRole && <CoordinatorToolIssues contractId={contractUuid} up3Id={up3Uuid} ulpId={ulpId} vehicleId={selectedVehicleId} units={units} mode={issueWorkflowRole} reloadToken={toolReloadToken} onChanged={handleToolChanged} />}
     {message && <p className="uc-alert" role="status">{message}</p>}
 
     {selectedVehicle && selectedSummary ? (

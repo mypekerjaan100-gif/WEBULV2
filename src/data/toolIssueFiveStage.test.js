@@ -79,7 +79,7 @@ assert(timeline.includes('toolIssueTimeline') && timeline.includes('stage.note')
 assert(timeline.includes('oleh {stage.byName}'), 'Timeline harus menampilkan pelaku tahap')
 
 assert(coordinator.includes('TOOL_ISSUE_ACTIONS') && coordinator.includes('nextToolIssueAction'), 'Panel koordinator harus memakai definisi aksi bersama')
-assert(coordinator.includes("mode === 'area' || !ulpId || row.ulp_id === ulpId"), 'Koordinator Area harus melihat seluruh ULP dalam UP3')
+assert(coordinator.includes('toolIssuesForScope(rows, { ulpId: ulpId || null, vehicleId: vehicleId || null })'), 'Koordinator Area melihat seluruh UP3 di halaman awal dan hanya scope terpilih saat ULP/kendaraan dibuka')
 assert(coordinator.includes('ToolIssueTimeline'), 'Kartu laporan harus menampilkan timeline tahap')
 assert(coordinator.includes('required placeholder={config?.placeholder'), 'Form tahap harus mewajibkan catatan dengan petunjuk')
 assert(coordinator.includes('minTime') && coordinator.includes('config?.minField'), 'Waktu minimum harus mengikuti tahap sebelumnya')

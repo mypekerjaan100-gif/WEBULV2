@@ -60,7 +60,7 @@ try {
     const dom = await import('/node_modules/.vite/deps/react-dom_client.js')
     window.ReactDOM = dom
     const issueBase = {
-      id: 'issue-area', asset_id: 'asset-1', ulp_id: 'ulp-1', vehicle_label: 'Roda 2',
+      id: 'issue-area', asset_id: 'asset-1', ulp_id: 'ulp-1', slot_id: 'slot-1', vehicle_label: 'Roda 2',
       plate_display: 'KB 1234', equipment_name: 'Teropong', status: 'OPEN', revision: 3,
       opened_at: '2026-12-16T01:00:00Z', opened_by_name: 'Petugas K3',
       note: 'Lensa retak setelah inspeksi.', damage_photo_paths: ['damage.jpg'],
@@ -72,7 +72,7 @@ try {
     window.fixtureIssues = [
       issueBase,
       {
-        ...issueBase, id: 'issue-ulp-2', ulp_id: 'ulp-2', equipment_name: 'HT',
+        ...issueBase, id: 'issue-ulp-2', ulp_id: 'ulp-2', slot_id: 'slot-2', equipment_name: 'HT',
         damage_verified_at: null, damage_verified_by_name: null, damage_verification_note: null,
         area_approved_at: null, area_approved_by_name: null, area_approval_note: null,
       },
@@ -81,8 +81,9 @@ try {
     const { default: Matrix } = await import('/src/components/sla/UlpToolInspectionMatrix.jsx')
     const root = (dom.createRoot ?? dom.default.createRoot)(document.getElementById('root'))
     window.workflowRoot = root
-    window.renderCoordinator = () => root.render(React.createElement(Coordinator, {
-      contractId: 'contract', up3Id: 'up3', ulpId: 'ulp-1', units: [
+    window.renderCoordinator = (props = {}) => root.render(React.createElement(Coordinator, {
+      contractId: 'contract', up3Id: 'up3', ulpId: props.ulpId ?? '', vehicleId: props.vehicleId ?? null,
+      units: [
         { uuid: 'ulp-1', displayName: 'ULP Satu' }, { uuid: 'ulp-2', displayName: 'ULP Dua' },
       ], mode: 'area',
     }))
@@ -116,7 +117,29 @@ try {
 
   const coordinator = page.locator('#root')
   await coordinator.getByText('2 laporan kerusakan terbuka').waitFor()
-  assert.equal(await coordinator.locator('.tool-issue-card').count(), 2, 'Koordinator Area harus melihat laporan dari semua ULP dalam UP3')
+  assert.equal(await coordinator.locator('.tool-issue-card').count(), 2, 'Koordinator Area harus melihat laporan dari semua ULP pada halaman awal Semua ULP')
+
+  await page.evaluate(() => window.renderCoordinator({ ulpId: 'ulp-1' }))
+  await coordinator.getByText('1 laporan kerusakan terbuka').waitFor()
+  assert.equal(await coordinator.locator('.tool-issue-card').count(), 1, 'ULP terpilih hanya menampilkan laporannya sendiri')
+  assert.match(await coordinator.innerText(), /Teropong/)
+  assert.doesNotMatch(await coordinator.innerText(), /ULP Dua|\bHT\b/)
+
+  await page.evaluate(() => window.renderCoordinator({ ulpId: 'ulp-2' }))
+  await coordinator.getByText('1 laporan kerusakan terbuka').waitFor()
+  assert.equal(await coordinator.locator('.tool-issue-card').filter({ hasText: 'HT' }).count(), 1, 'ULP Dua hanya menampilkan HT')
+  assert.doesNotMatch(await coordinator.innerText(), /Teropong/)
+
+  await page.evaluate(() => window.renderCoordinator({ ulpId: 'ulp-1', vehicleId: 'slot-2' }))
+  await page.waitForFunction(() => !document.querySelector('.tool-issues'))
+  assert.equal(await coordinator.locator('.tool-issues').count(), 0, 'Detail kendaraan tanpa laporan harus menyembunyikan panel')
+
+  await page.evaluate(() => window.renderCoordinator({ vehicleId: 'slot-2' }))
+  await coordinator.getByText('1 laporan kerusakan terbuka').waitFor()
+  assert.equal(await coordinator.locator('.tool-issue-card').filter({ hasText: 'HT' }).count(), 1, 'Detail kendaraan hanya menampilkan laporan kendaraan tersebut')
+
+  await page.evaluate(() => window.renderCoordinator())
+  await coordinator.getByText('2 laporan kerusakan terbuka').waitFor()
   const areaCard = coordinator.locator('.tool-issue-card').filter({ hasText: 'Teropong' })
   assert.match(await areaCard.innerText(), /Penggantian disetujui · menunggu penyerahan alat oleh Koordinator Area/)
   assert.match(await areaCard.innerText(), /Kerusakan dilaporkan K3/)

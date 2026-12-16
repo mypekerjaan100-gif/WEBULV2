@@ -60,6 +60,14 @@ export const TOOL_ISSUE_ACTIONS = {
   },
 }
 
+export function toolIssuesForScope(rows = [], { ulpId = null, vehicleId = null } = {}) {
+  return rows.filter((row) => {
+    const rowVehicleId = row?.slot_id ?? row?.vehicle_id ?? null
+    return (!ulpId || row?.ulp_id === ulpId)
+      && (!vehicleId || String(rowVehicleId) === String(vehicleId))
+  })
+}
+
 export function nextToolIssueAction(issue, mode) {
   if (!issue || issue.status === 'RESOLVED' || issue.status === 'ARCHIVED') return null
   if (mode === 'area') {

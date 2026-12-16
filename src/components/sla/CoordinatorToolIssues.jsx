@@ -6,12 +6,13 @@ import {
   TOOL_ISSUE_NOTE_MAX,
   nextToolIssueAction,
   toolIssueStatus,
+  toolIssuesForScope,
 } from '../../data/toolIssueWorkflow.js'
 import { Modal, Button, FormField, Input, Textarea, Alert } from '../ui/Primitives.jsx'
 import { PhotoPicker, formatDateTime, pontianakInputValue, inputValueToIso } from './ToolEvidence.jsx'
 import ToolIssueTimeline from './ToolIssueTimeline.jsx'
 
-export default function CoordinatorToolIssues({ contractId, up3Id, ulpId, units, mode = 'ulp', reloadToken, onChanged }) {
+export default function CoordinatorToolIssues({ contractId, up3Id, ulpId, vehicleId = null, units, mode = 'ulp', reloadToken, onChanged }) {
   const [rows, setRows] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -29,7 +30,7 @@ export default function CoordinatorToolIssues({ contractId, up3Id, ulpId, units,
       .finally(() => { clearTimeout(timeout); if (active) setLoading(false) })
     return () => { active = false; clearTimeout(timeout) }
   }, [contractId, up3Id, reload, reloadToken])
-  const visible = rows.filter((row) => mode === 'area' || !ulpId || row.ulp_id === ulpId)
+  const visible = toolIssuesForScope(rows, { ulpId: ulpId || null, vehicleId: vehicleId || null })
   const openForm = (row, action) => {
     setForm({ row, action, time: pontianakInputValue(), note: '', files: [] })
     setFormError('')
@@ -66,6 +67,7 @@ export default function CoordinatorToolIssues({ contractId, up3Id, ulpId, units,
   const minTime = form && config?.minField && form.row?.[config.minField]
     ? pontianakInputValue(new Date(form.row[config.minField]))
     : undefined
+  if (vehicleId && (loading || (!error && !visible.length))) return null
   return <section className="tool-issues">
     <div className="tool-section-heading"><div className="tool-issue-heading"><h3>Alur Penggantian Alat</h3></div>
       <Button variant="secondary" size="small" disabled={loading || busy} onClick={() => setReload((value) => value + 1)}>Muat ulang</Button>
