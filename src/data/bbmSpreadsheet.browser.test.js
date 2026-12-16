@@ -259,6 +259,7 @@ try {
   const actionBox = await actionRow.boundingBox()
   await page.screenshot({ path: 'C:\\Users\\risky\\AppData\\Local\\Temp\\opencode\\bbm-row-actions.png', clip: { x: actionBox.x + actionBox.width - 230, y: actionBox.y - 2, width: 230, height: actionBox.height + 4 } })
   await page.getByLabel('Liter 2026-10-01 1', { exact: true }).fill('50')
+  assert.equal(await page.getByLabel('Liter 2026-10-01 1', { exact: true }).getAttribute('placeholder'), 'Isi liter')
   const priceField = page.getByLabel('Harga per liter 2026-10-01 1', { exact: true })
   assert.equal(await priceField.getAttribute('placeholder'), 'Isi harga')
   await priceField.fill('10000')
