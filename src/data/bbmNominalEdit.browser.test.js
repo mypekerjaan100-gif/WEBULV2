@@ -83,6 +83,17 @@ try {
           place: 'SPBU',
           photo: 'vehicle/2026-10-01/receipt/struk.jpg',
         }],
+      }, {
+        date: '2026-10-11',
+        end: 120,
+        photo: 'vehicle/2026-10-11/odometer/odo.jpg',
+        purchases: [{
+          fuel: '',
+          liters: '',
+          price: '16300',
+          place: '',
+          photo: '',
+        }],
       }],
     }
     const root = (dom.createRoot ?? dom.default.createRoot)(document.getElementById('root'))
@@ -129,6 +140,54 @@ try {
   assert.equal(await nominalInput.inputValue(), '700.000', 'Nominal harus dapat diedit lagi')
   await page.getByLabel('Harga per liter 2026-10-01 1', { exact: true }).fill('14000')
   assert.equal(await page.getByLabel('Liter otomatis 2026-10-01 1', { exact: true }).innerText(), '50')
+
+  // Transaksi baru dengan liter kosong harus tetap menyediakan bidang nominal
+  // yang lebar, terlihat, dapat diklik, dan dapat diisi.
+  const newModeSelect = page.getByLabel('Mode pengisian 2026-10-11 1', { exact: true })
+  await newModeSelect.click()
+  await page.getByRole('option', { name: 'Per Nominal', exact: true }).click()
+  const emptyNominalInput = page.getByLabel('Nominal pembelian 2026-10-11 1', { exact: true })
+  assert.equal(await emptyNominalInput.inputValue(), '')
+  assert.equal(await emptyNominalInput.getAttribute('placeholder'), 'Isi nominal')
+  const emptyNominalLayout = await emptyNominalInput.evaluate((input) => {
+    const cell = input.closest('.bbm-amount')
+    const inputBox = input.getBoundingClientRect()
+    const cellBox = cell.getBoundingClientRect()
+    const style = getComputedStyle(input)
+    return {
+      width: inputBox.width,
+      cellWidth: cellBox.width,
+      pointerEvents: style.pointerEvents,
+      visibility: style.visibility,
+    }
+  })
+  assert(emptyNominalLayout.width >= 55, `Input nominal kosong harus cukup lebar, aktual ${emptyNominalLayout.width}px`)
+  assert(emptyNominalLayout.width >= emptyNominalLayout.cellWidth * 0.55, 'Input nominal kosong harus memakai sebagian besar kolom')
+  assert.equal(emptyNominalLayout.pointerEvents, 'auto')
+  assert.equal(emptyNominalLayout.visibility, 'visible')
+  await emptyNominalInput.click()
+  assert.equal(await emptyNominalInput.evaluate((el) => el === document.activeElement), true, 'Nominal kosong harus dapat diklik')
+  await emptyNominalInput.fill('500000')
+  assert.equal(await emptyNominalInput.inputValue(), '500.000', 'Nominal transaksi baru harus dapat diisi')
+  assert.equal(await page.getByLabel('Liter otomatis 2026-10-11 1', { exact: true }).innerText(), '30,675')
+  await emptyNominalInput.fill('750000')
+  assert.equal(await emptyNominalInput.inputValue(), '750.000', 'Nominal transaksi baru harus dapat diedit lagi')
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await emptyNominalInput.scrollIntoViewIfNeeded()
+  await emptyNominalInput.click()
+  await emptyNominalInput.fill('800000')
+  assert.equal(await emptyNominalInput.inputValue(), '800.000', 'Nominal harus tetap dapat diedit pada layar kecil')
+  await page.setViewportSize({ width: 1600, height: 1100 })
+  await page.getByLabel('Jenis BBM 2026-10-11 1', { exact: true }).click()
+  await page.getByRole('option', { name: 'Pertalite', exact: true }).click()
+  await page.getByLabel('Tempat pembelian 2026-10-11 1', { exact: true }).click()
+  await page.getByRole('option', { name: 'SPBU', exact: true }).click()
+  await page.getByLabel('Foto struk 1 2026-10-11', { exact: true }).setInputFiles({
+    name: 'receipt.jpg',
+    mimeType: 'image/jpeg',
+    buffer: Buffer.from('receipt'),
+  })
 
   await page.getByRole('button', { name: 'Simpan laporan', exact: true }).click()
   await page.getByText('Laporan BBM tersimpan.', { exact: true }).waitFor()

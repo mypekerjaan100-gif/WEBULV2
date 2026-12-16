@@ -300,13 +300,14 @@ try {
   await page.getByRole('option', { name: 'Per Nominal', exact: true }).click()
   const nominalInput = page.getByLabel('Nominal pembelian 2026-10-01 1', { exact: true })
   assert.equal(await nominalInput.inputValue(), '500.000')
+  assert.equal(await nominalInput.getAttribute('placeholder'), 'Isi nominal')
   const nominalCell = page.locator('td:has([aria-label="Nominal pembelian 2026-10-01 1"])')
   assert.equal(await nominalCell.evaluate((el) => {
     const input = el.querySelector('input')
     const label = el.querySelector('.bbm-nominal > span')
     const gap = input.getBoundingClientRect().left - label.getBoundingClientRect().right
-    return gap >= 0 && gap <= 5 && input.getBoundingClientRect().width <= 55
-  }), true, 'Prefix Rp dan teks nominal harus berdekatan')
+    return gap >= 0 && gap <= 5 && input.getBoundingClientRect().width >= 55
+  }), true, 'Prefix Rp harus berdekatan dan bidang nominal harus cukup lebar')
   assert.equal(await nominalCell.evaluate((el) => {
     const inputStyle = getComputedStyle(el.querySelector('input'))
     const labelStyle = getComputedStyle(el.querySelector('.bbm-nominal > span'))
