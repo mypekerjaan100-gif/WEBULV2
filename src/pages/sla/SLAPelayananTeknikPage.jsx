@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback, useRef } from 'react'
 import { useAuth } from '../../lib/AppAuth.jsx'
 import Icon from '../../components/Icon.jsx'
 import BbmReport from '../../components/sla/BbmReport.jsx'
+import KehadiranReport from '../../components/sla/KehadiranReport.jsx'
 import { Alert, Button, ConfirmationDialog, StatePanel } from '../../components/ui/Primitives.jsx'
 import {
   fetchEmployeesFromSupabase,
@@ -281,6 +282,10 @@ export default function SLAPelayananTeknikPage({
   const isCustomCoordinatorArea = customRoleCode === 'CUSTOM_KOORDINATOR_AREA' && customScopeLevel === 'UP3'
   const canViewCustomBbm = isCustomCoordinatorArea || (isCustomCoordinatorUlp && customCanRead('bbm'))
   const canViewBbm = isSuperAdmin || isAdminUp3 || isAdminUlp || canViewCustomBbm
+  const canViewKehadiran = isSuperAdmin || isAdminUp3 || isAdminUlp
+  const kehadiranAccessRole = previewActive
+    ? (viewAsRoleCode === 'ADMIN_UP3' ? 'admin-up3' : viewAsRoleCode === 'ADMIN_ULP' ? 'admin-ulp' : null)
+    : isSuperAdmin ? 'super' : isAdminUp3 ? 'admin-up3' : isAdminUlp ? 'admin-ulp' : null
   const canViewToolIssues = isCustomK3 || isCustomCoordinatorUlp || isCustomCoordinatorArea
   const customCanEdit = (menu) => customMenuLevel(menu) === 'edit'
   const canMutateLembur = isSuperAdmin || (isAdminUlp && role === 'ulp') || isAdminUp3 || (isCustomRole && customCanEdit('lembur'))
@@ -775,6 +780,7 @@ export default function SLAPelayananTeknikPage({
     }
     if (module.id === 'kendaraan-ulp') return canViewVehicles
     if (module.id === 'laporan-bbm') return canViewBbm
+    if (module.id === 'kehadiran') return canViewKehadiran
     return (
       !module.adminOnly ||
       canViewAdminUp3Modules ||
@@ -791,10 +797,11 @@ export default function SLAPelayananTeknikPage({
 
   // Terapkan rute dari URL (refresh / Back-Forward); modul tak dikenal/diizinkan diabaikan.
   // Validasi modul menunggu orgMap karena izin modul admin bergantung padanya.
-  const primaryModuleIds = ['sla', 'variable-cost', 'lembur', 'kendaraan-ulp', 'laporan-bbm']
+  const primaryModuleIds = ['sla', 'variable-cost', 'lembur', 'kendaraan-ulp', 'laporan-bbm', 'kehadiran']
   const isCustomMenuVisible = (id) => {
     if (!isCustomRole) return true
     if (id === 'laporan-bbm') return canViewCustomBbm
+    if (id === 'kehadiran') return false
     const menu = { sla: 'sla', 'variable-cost': 'variable_cost', lembur: 'lembur', 'kendaraan-ulp': 'alat_kendaraan' }[id]
     return Boolean(menu && customCanRead(menu))
   }
@@ -1147,7 +1154,7 @@ export default function SLAPelayananTeknikPage({
     : currentNameOf(selectedUnit) ?? effectiveUnitId
 
   return (
-    <div className="page page-sla">
+    <div className={`page page-sla${moduleId === 'kehadiran' ? ' page-kehadiran' : ''}`}>
       <header className={`pt-page-header${moduleId === 'kendaraan-ulp' ? ' pt-page-header-vehicle' : ''}`}>
         <div>
           <h1 className="page-title">Pelayanan Teknik</h1>
@@ -1552,6 +1559,16 @@ export default function SLAPelayananTeknikPage({
              isAdminUlp={isAdminUlp}
           />
         )
+      ) : moduleId === 'kehadiran' ? (
+        orgMapStatus === 'loading' && !previewActive && !isSuperAdmin ? <StatePanel state="loading" title="Memuat akses Kehadiran" />
+          : !kehadiranAccessRole ? <StatePanel state="empty" title="Tidak memiliki akses Kehadiran">Menu Kehadiran tersedia untuk Admin ULP, Admin UP3, dan Super Admin.</StatePanel>
+          : <KehadiranReport
+              key={`${orgMap?.contractUuid ?? 'local'}:${viewAsRoleCode ?? kehadiranAccessRole}:${effectiveUnitId ?? 'all'}`}
+              accessRole={kehadiranAccessRole}
+              ownUnitId={effectiveUnitId}
+              previewActive={previewActive}
+              onEditorStateChange={handleEditorStateChange}
+            />
       ) : moduleId === 'laporan-bbm' ? (
         orgMapStatus === 'loading' ? <StatePanel state="loading" title="Memuat laporan BBM" />
           : !orgMap || orgMapStatus === 'error' ? <StatePanel state="error" title="Data organisasi belum tersedia">{orgMapError}</StatePanel>

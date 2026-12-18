@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { pelayananTeknikModuleDataNeeds } from './pelayananTeknikModuleDataNeeds.js'
 
-const noEmployeeModules = ['kendaraan-ulp', 'sla', 'variable-cost', 'laporan-bbm', 'pengaturan-sla', 'master-penandatangan']
+const noEmployeeModules = ['kendaraan-ulp', 'sla', 'variable-cost', 'laporan-bbm', 'kehadiran', 'pengaturan-sla', 'master-penandatangan']
 for (const moduleId of noEmployeeModules) {
   const needs = pelayananTeknikModuleDataNeeds(moduleId)
   assert.equal(needs.employees, false, `${moduleId} tidak boleh memuat pegawai`)
@@ -13,7 +13,7 @@ for (const moduleId of noEmployeeModules) {
   assert.equal(needs.pensionPolicies, false, `${moduleId} tidak boleh memuat kebijakan pensiun`)
   assert.equal(needs.pollEmployees, false, `${moduleId} tidak boleh polling pegawai`)
 }
-for (const moduleId of ['kendaraan-ulp', 'variable-cost', 'laporan-bbm']) {
+for (const moduleId of ['kendaraan-ulp', 'variable-cost', 'laporan-bbm', 'kehadiran']) {
   const needs = pelayananTeknikModuleDataNeeds(moduleId)
   assert.equal(needs.slaVersions, false, `${moduleId} tidak boleh memuat versi SLA`)
   assert.equal(needs.slaReporting, false, `${moduleId} tidak boleh memuat laporan SLA`)

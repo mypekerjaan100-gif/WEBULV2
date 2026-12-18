@@ -162,7 +162,7 @@ assert(page.includes("import UlpConditionReport from '../../components/sla/UlpCo
 assert(page.includes("moduleId === 'kendaraan-ulp' ? ("), 'Cabang modul kendaraan-ulp hilang')
 assert(page.includes("const canViewVehicles = isSuperAdmin || isAdminUp3 || isAdminUlp || isManagement || customCanRead('alat_kendaraan')"), 'Visibilitas kendaraan harus dibatasi peran')
 assert(page.includes("if (module.id === 'kendaraan-ulp') return canViewVehicles"), 'Filter modul kendaraan-ulp hilang')
-assert(app.includes("SLA_PRIMARY_MODULE_IDS = ['sla', 'variable-cost', 'lembur', 'kendaraan-ulp', 'laporan-bbm']"), 'Lima modul utama harus menjadi submenu sidebar')
+assert(app.includes("SLA_PRIMARY_MODULE_IDS = ['sla', 'variable-cost', 'lembur', 'kendaraan-ulp', 'laporan-bbm', 'kehadiran']"), 'Modul utama (termasuk Kehadiran) harus menjadi submenu sidebar')
 assert(sidebar.includes('slaPrimaryModules') && sidebar.includes('slaConfigurationModules'), 'Submenu sidebar Pelayanan Teknik hilang')
 assert(!page.includes('sla-module-navigation'), 'Navigasi tab horizontal lama harus dihapus')
 assert(page.includes('ownUlpUuid={adminUlpAccess?.operational_unit_id ?? (isCustomRole ? selectedUnitUuid : null)}'), 'ULP Admin ULP harus eksak')

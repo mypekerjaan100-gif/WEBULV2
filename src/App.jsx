@@ -28,7 +28,7 @@ import { periodLabelFromMonth } from './data/versiSlaPelayananTeknik.js'
 import { listManagementOperationalScopes } from './data/managementScopeRepository.js'
 
 const EMPTY_APPROVAL_NOTIFICATIONS = { scopeKey: null, mode: null, title: '', count: 0, groups: [] }
-const SLA_PRIMARY_MODULE_IDS = ['sla', 'variable-cost', 'lembur', 'kendaraan-ulp', 'laporan-bbm']
+const SLA_PRIMARY_MODULE_IDS = ['sla', 'variable-cost', 'lembur', 'kendaraan-ulp', 'laporan-bbm', 'kehadiran']
 
 function mergeApprovalNotifications(current, incoming) {
   const groups = incoming.groups.map((group) => {
@@ -142,7 +142,8 @@ export default function App() {
       return pelayananTeknikModules.filter(
         (module) => SLA_PRIMARY_MODULE_IDS.includes(module.id)
           && (module.id !== 'kendaraan-ulp' || canViewVehicles)
-          && (module.id !== 'laporan-bbm' || effectiveIsSuperAdmin || hasAdminUp3Scope || hasAdminUlpScope),
+          && (module.id !== 'laporan-bbm' || effectiveIsSuperAdmin || hasAdminUp3Scope || hasAdminUlpScope)
+          && (module.id !== 'kehadiran' || effectiveIsSuperAdmin || hasAdminUp3Scope || hasAdminUlpScope),
       )
     },
     [canViewVehicles, customMenuAccess, effectiveIsSuperAdmin, hasAdminUp3Scope, hasAdminUlpScope, isCustomCoordinatorArea, isCustomCoordinatorUlp],

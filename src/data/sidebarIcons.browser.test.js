@@ -40,7 +40,7 @@ try {
     const { default: Sidebar } = await import('/src/components/Sidebar.jsx')
     const { pelayananTeknikModules } = await import('/src/data/slaPelayananTeknik.js')
     const root = (dom.createRoot ?? dom.default.createRoot)(document.getElementById('root'))
-    const primaryIds = ['sla', 'variable-cost', 'lembur', 'kendaraan-ulp', 'laporan-bbm']
+    const primaryIds = ['sla', 'variable-cost', 'lembur', 'kendaraan-ulp', 'laporan-bbm', 'kehadiran']
     root.render(React.createElement(Sidebar, {
       open: true,
       collapsed: false,
@@ -53,12 +53,12 @@ try {
   })
   await page.locator('#nav-submenu-pelayanan-teknik').waitFor()
   await page.locator('#nav-submenu-master-pengaturan').waitFor()
-  assert.equal(await page.locator('#nav-submenu-pelayanan-teknik .nav-submenu-item').count(), 5)
+  assert.equal(await page.locator('#nav-submenu-pelayanan-teknik .nav-submenu-item').count(), 6)
   assert.equal(await page.locator('#nav-submenu-master-pengaturan .nav-submenu-item').count(), 8)
-  assert.equal(await page.locator('.nav-submenu-marker svg.ui-icon').count(), 13)
+  assert.equal(await page.locator('.nav-submenu-marker svg.ui-icon').count(), 14)
   assert.equal(await page.locator('.nav-submenu-dot').count(), 0)
   assert.equal(await page.locator('.nav-item', { hasText: 'Pengaturan AI' }).first().locator('svg.ui-icon').count(), 1, 'Ikon menu Pengaturan AI tidak tampil')
-  for (const label of ['SLA', 'Variable Cost', 'Lembur', 'Alat & Kendaraan', 'Laporan BBM', 'Master Organisasi', 'Master Lokasi', 'Master Jabatan', 'Master Alat & Kendaraan', 'Master Pegawai', 'Pengaturan SLA', 'Pengaturan Lembur', 'Master Penandatangan']) {
+  for (const label of ['SLA', 'Variable Cost', 'Lembur', 'Alat & Kendaraan', 'Laporan BBM', 'Kehadiran', 'Master Organisasi', 'Master Lokasi', 'Master Jabatan', 'Master Alat & Kendaraan', 'Master Pegawai', 'Pengaturan SLA', 'Pengaturan Lembur', 'Master Penandatangan']) {
     assert.equal(await page.locator('.nav-submenu-item', { hasText: label }).first().locator('svg.ui-icon').count(), 1, `Ikon submenu ${label} tidak tampil`)
   }
   for (const label of ['Kontrak Lain', 'Billing Management', 'Operator Gardu Induk', 'Ground Patrol', 'Master Data', 'Komponen & Unit']) {

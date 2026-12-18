@@ -808,6 +808,7 @@ export const pelayananTeknikModules = [
   { id: 'lembur', name: 'Lembur', icon: 'clock' },
   { id: 'kendaraan-ulp', name: 'Alat & Kendaraan', icon: 'vehicle' },
   { id: 'laporan-bbm', name: 'Laporan BBM', icon: 'fuel' },
+  { id: 'kehadiran', name: 'Kehadiran', icon: 'calendar' },
   { id: 'master-organisasi', name: 'Master Organisasi', adminOnly: true, icon: 'users' },
   { id: 'master-lokasi', name: 'Master Lokasi', adminOnly: true, icon: 'map-pin' },
   { id: 'master-jabatan', name: 'Master Jabatan', adminOnly: true, icon: 'briefcase' },
