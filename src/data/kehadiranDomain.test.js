@@ -1,16 +1,14 @@
 import assert from 'node:assert/strict'
-import { KEHADIRAN_DEMO_GROUPS } from './kehadiranDemoData.js'
 import {
+  buildKehadiranGroupsFromPayload,
   canEditGroup,
-  cloneKehadiranGroups,
   computeGroupKhkRows,
   computePersonKhk,
   filterGroupRows,
   filterKhkRows,
+  formatMonthLabel,
   monthDayHeaders,
   overtimePaidHours,
-  restoreKehadiranGroups,
-  serializeKehadiranState,
   summarizeKhkRows,
   visibleGroupsForAccess,
   workdayCount,
@@ -21,6 +19,7 @@ assert.equal(days.length, 30)
 assert.equal(days[0].day, 1)
 assert.equal(days[0].weekday, 'MGU')
 assert.equal(days[29].weekday, 'SEN')
+assert.equal(formatMonthLabel('2026-11'), 'November 2026')
 
 assert.deepEqual(
   [0, 4, 8, 16, 24, 28, 32, 40, 64].map(overtimePaidHours),
@@ -31,9 +30,7 @@ assert.equal(workdayCount(['P', 'S', 'M', 'SP', 'L', 'Sakit', 'PGC', '']), 4)
 
 // Rumus inti: 22 hari standar, 23 hari absensi, 2 PGC, 1 PGS, 1 Sakit, 1 Cuti.
 const synthetic = computePersonKhk({
-  attendance: [
-    ...Array(23).fill('P'), 'Sakit', 'Cuti', 'L', 'L', 'L',
-  ],
+  attendance: [...Array(23).fill('P'), 'Sakit', 'Cuti', 'L', 'L', 'L'],
   replacements: ['PGC', 'PGC', 'PGS'],
 }, { stdDays: 22, shiftHours: 8, rate: 100000 })
 assert.equal(synthetic.attDays, 23)
@@ -74,68 +71,78 @@ assert.equal(shift12.excessDays, 0.5)
 assert.equal(shift12.kjkHours, 4)
 assert.equal(shift12.paidHours, 7.5)
 
-// Data contoh harus sama dengan nilai cache Form KHK (kecuali Risno yang stale di file).
-const groups = KEHADIRAN_DEMO_GROUPS
-const allKhk = groups.flatMap(computeGroupKhkRows)
-assert.equal(allKhk.length, 261)
-const byName = (name) => allKhk.find((row) => row.name === name)
-const heny = byName('Heny Sari')
-assert.equal(heny.result.attDays, 23)
-assert.equal(heny.result.excessDays, 1)
-assert.equal(heny.result.paidHours, 15.5)
-assert.equal(heny.result.scheduleKhkDays, 1)
-assert.equal(Math.round(heny.result.amount), 331684)
-
-const randy = byName('Randy Ramadhan')
-assert.equal(randy.result.pgc, 2)
-assert.equal(randy.result.excessDays, 3)
-assert.equal(randy.result.paidHours, 47.5)
-assert.equal(randy.result.scheduleKhkDays, 1)
-assert.equal(Math.round(randy.result.scheduleAmount), 325865)
-
-const feriyadi = byName('FERIYADI')
-assert.equal(feriyadi.result.pgs, 1)
-assert.equal(feriyadi.result.pgc, 2)
-assert.equal(feriyadi.result.excessDays, 3)
-assert.equal(feriyadi.result.scheduleKhkDays, 1)
-
-const splitRowPerson = byName('SAM AN')
-assert.equal(splitRowPerson.result.attDays, 30)
-assert.equal(splitRowPerson.result.excessDays, 8)
-
-const summary = summarizeKhkRows(allKhk)
-assert.equal(summary.people, 261)
-assert.equal(summary.pgc, 156)
-assert.equal(summary.pgs, 41)
-assert.equal(summary.pgi, 4)
-assert.ok(Math.abs(summary.amount - 99656909.20231222) < 0.01)
-assert.ok(Math.abs(summary.scheduleAmount - 66757641.38150287) < 0.01)
+// Mapping payload RPC Supabase -> state UI, termasuk override absensi & pengganti.
+const scheduleCells = {}
+scheduleCells['emp-a'] = { 1: 'M', 2: 'S', 3: 'S', 4: 'M', 5: 'M', 6: 'L', 7: 'L', 8: 'M' }
+const primaryCells = { 'emp-a': { 2: 'Sakit' } }
+const replacementCells = { 'emp-a': { 3: 'PGC' } }
+const payload = {
+  month: '2026-11-01',
+  std_days: 22,
+  can_edit_std_days: true,
+  groups: [{
+    group_key: 'up3-bs',
+    group_type: 'UP3_OPERATOR_BS',
+    title: 'ABSENSI PIKET OPERATOR BASE STATION UP3 SINGKAWANG',
+    schedule_title: 'JADWAL PIKET OPERATOR BASE STATION UP3 SINGKAWANG',
+    short_title: 'Operator Base Station',
+    unit_id: null,
+    unit_legacy_key: 'up3',
+    unit_name: 'UP3 Singkawang',
+    unit_code: 'UP3_SINGKAWANG',
+    unit_code2: 'UNIT_UP3_SINGKAWANG',
+    can_manage: true,
+    employees: [{
+      employee_id: 'emp-a',
+      name: 'Petugas Contoh',
+      nip: 'NIP-001',
+      position_name: 'Operator BS',
+      unit_name: 'UP3 Singkawang',
+      shift_hours: 8,
+    }],
+    schedule: { exists: true, status: 'PUBLISHED', revision: 4, cells: scheduleCells },
+    attendance: {
+      exists: true, status: 'DRAFT', revision: 2, needs_review: false,
+      primary: primaryCells, replacements: replacementCells,
+    },
+  }],
+}
+const mapped = buildKehadiranGroupsFromPayload(payload)
+assert.equal(mapped.stdDays, 22)
+assert.equal(mapped.canEditStdDays, true)
+assert.equal(mapped.groups.length, 1)
+assert.equal(mapped.groups[0].id, 'up3-bs')
+assert.equal(mapped.groups[0].manageScope, 'up3')
+assert.equal(mapped.groups[0].unitId, 'up3')
+assert.equal(mapped.groups[0].rows[0].attendance[0], 'M')
+assert.equal(mapped.groups[0].rows[0].attendance[1], 'Sakit', 'override absensi menggantikan jadwal')
+assert.equal(mapped.groups[0].rows[0].overrides[1], 'Sakit')
+assert.equal(mapped.groups[0].rows[0].replacements[2], 'PGC')
+const khkRows = computeGroupKhkRows(mapped.groups[0])
+assert.equal(khkRows.length, 1)
+assert.equal(khkRows[0].result.attDays, 5, 'M,S,S,M,M = 5 hari kerja (Sakit dan PGC pengganti tidak dihitung sebagai hari utama)')
+assert.equal(khkRows[0].result.sick, 1)
+assert.equal(khkRows[0].result.pgc, 1)
+assert.equal(khkRows[0].date, '2026-11-30')
+const summary = summarizeKhkRows(khkRows)
+assert.equal(summary.people, 1)
+assert.equal(summary.pgc, 1)
 
 // Akses dan scoping.
-const ulpGroups = visibleGroupsForAccess(groups, 'admin-ulp', 'ulp-4')
-assert.deepEqual(ulpGroups.map((group) => group.id), ['ulp-4'])
-assert.equal(canEditGroup(ulpGroups[0], 'admin-ulp', 'ulp-4'), true)
-assert.equal(canEditGroup(ulpGroups[0], 'admin-ulp', 'ulp-4', true), false)
-assert.equal(visibleGroupsForAccess(groups, 'admin-up3').length, 8)
-const up3Bs = groups.find((group) => group.id === 'up3-bs')
-const ulpBengkayang = groups.find((group) => group.id === 'ulp-4')
+assert.deepEqual(visibleGroupsForAccess([{ id: 'up3-bs', unitId: 'up3', manageScope: 'up3' }], 'admin-up3').map((group) => group.id), ['up3-bs'])
+const up3Bs = mapped.groups[0]
+const ulp = { id: 'ulp:unit-4', unitId: 'ulp-4', manageScope: 'ulp' }
 assert.equal(canEditGroup(up3Bs, 'admin-up3'), true)
-assert.equal(canEditGroup(ulpBengkayang, 'admin-up3'), false)
-assert.equal(canEditGroup(ulpBengkayang, 'admin-up3', null, true), false)
-assert.equal(canEditGroup(ulpBengkayang, 'super'), true)
+assert.equal(canEditGroup(ulp, 'admin-up3'), false)
+assert.equal(visibleGroupsForAccess([up3Bs, ulp], 'admin-ulp', 'ulp-4').map((group) => group.id).join(','), 'ulp:unit-4')
+assert.equal(canEditGroup(ulp, 'admin-ulp', 'ulp-4'), true)
+assert.equal(canEditGroup(ulp, 'admin-ulp', 'ulp-4', true), false)
+assert.equal(canEditGroup(ulp, 'super'), true)
 
-// Filter pencarian dan pemulihan state lokal.
-assert.ok(filterGroupRows(ulpBengkayang, 'RUDIS').some((row) => row.name === 'RUDIS'))
-assert.ok(filterGroupRows(ulpBengkayang, '8519006SKW').some((row) => row.name === 'RUDIS'))
-assert.equal(filterGroupRows(ulpBengkayang, 'tidak-ada').length, 0)
-assert.ok(filterKhkRows(allKhk, 'Randy').some((row) => row.name === 'Randy Ramadhan'))
+// Filter pencarian.
+assert.ok(filterGroupRows(mapped.groups[0], 'contoh').some((row) => row.name === 'Petugas Contoh'))
+assert.ok(filterGroupRows(mapped.groups[0], 'NIP-001').some((row) => row.name === 'Petugas Contoh'))
+assert.equal(filterGroupRows(mapped.groups[0], 'tidak-ada').length, 0)
+assert.ok(filterKhkRows(khkRows, 'contoh').length === 1)
 
-const cloned = cloneKehadiranGroups([up3Bs])
-const serialized = serializeKehadiranState(cloned)
-serialized.groups[0].rows[0].attendance[0] = 'TK'
-serialized.groups[0].rows[0].attendance[1] = 'PGC'
-const restored = restoreKehadiranGroups([up3Bs], serialized)[0]
-assert.equal(restored.rows[0].attendance[0], up3Bs.rows[0].attendance[0], 'TK tidak boleh masuk state')
-assert.equal(restored.rows[0].attendance[1], 'PGC')
-
-console.log('Kehadiran domain: formulas, Excel KHK cache, access scope, and local state passed.')
+console.log('Kehadiran domain: formulas, RPC payload mapping, access scope, and KHK passed.')

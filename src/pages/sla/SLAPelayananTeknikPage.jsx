@@ -1567,6 +1567,13 @@ export default function SLAPelayananTeknikPage({
               accessRole={kehadiranAccessRole}
               ownUnitId={effectiveUnitId}
               previewActive={previewActive}
+              contractId={orgMap?.contractUuid ?? null}
+              up3Id={orgMap?.up3Uuid ?? null}
+              initialMonth={periodMonth}
+              onMonthChange={(month) => {
+                const label = periodLabelFromMonth(month)
+                if (label) setPeriod(label)
+              }}
               onEditorStateChange={handleEditorStateChange}
             />
       ) : moduleId === 'laporan-bbm' ? (

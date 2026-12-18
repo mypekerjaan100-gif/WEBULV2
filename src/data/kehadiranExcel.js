@@ -279,14 +279,14 @@ function buildKhkSheet(XLSX, { rows, monthLabel }) {
       result.excessDays,
       '',
       result.kjkHours,
-      result.paidHours,
-      row.rate,
-      result.amount,
+      '',
+      '',
+      '',
       result.scheduleKhkDays,
       result.scheduleKjkHours,
-      result.schedulePaidHours,
-      row.rate,
-      result.scheduleAmount,
+      '',
+      '',
+      '',
       result.control,
     ])
     rowHeights.push(18)
@@ -307,15 +307,15 @@ function buildKhkSheet(XLSX, { rows, monthLabel }) {
           alignment: { horizontal: column >= 3 && column <= 6 ? 'left' : 'center', vertical: 'center' },
         }
       }
-      for (const column of [11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33]) {
+      for (const column of [11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 29, 30]) {
         ensureCell(XLSX, ws, row, column).s = { ...baseCellStyle, alignment: { horizontal: 'right', vertical: 'center' } }
       }
-      const rateCell = ensureCell(XLSX, ws, row, 27)
-      const amountCell = ensureCell(XLSX, ws, row, 28)
-      const scheduleRate = ensureCell(XLSX, ws, row, 32)
-      const scheduleAmount = ensureCell(XLSX, ws, row, 33)
-      for (const cell of [rateCell, amountCell, scheduleRate, scheduleAmount]) {
-        cell.z = '#,##0'
+      for (const column of [26, 27, 28, 31, 32, 33]) {
+        ensureCell(XLSX, ws, row, column).s = {
+          ...baseCellStyle,
+          font: { name: FONT, sz: 10, color: { rgb: '9AAC9F' } },
+          alignment: { horizontal: 'right', vertical: 'center' },
+        }
       }
       for (const column of [23, 29]) {
         const cell = ensureCell(XLSX, ws, row, column)

@@ -2,6 +2,13 @@
 // Rumus KHK mengikuti Form KHK: P/S/M/SP dihitung 1 hari, PGC menambah KHK,
 // PGI/PGS hanya direkap, dan Jadwal KHK mengurangi Sakit/Cuti/Izin 1 jam per hari.
 
+export const KEHADIRAN_MONTH_OPTIONS = Array.from({ length: 20 }, (_, index) => {
+  const total = 2026 * 12 + index
+  const year = Math.floor(total / 12)
+  const month = String((total % 12) + 1).padStart(2, '0')
+  return `${year}-${month}`
+})
+
 export const KEHADIRAN_SHIFT_CODES = ['P', 'S', 'M', 'SP', 'L']
 export const KEHADIRAN_WORK_CODES = ['P', 'S', 'M', 'SP']
 export const KEHADIRAN_ABSENCE_CODES = ['Sakit', 'Cuti', 'Izin', 'PGC', 'PGI', 'PGS']
@@ -167,31 +174,101 @@ export function computeGroupKhkRows(group) {
     rowsByPerson.get(row.personId).push(row)
   }
   const entries = []
+  let sequence = 0
   for (const [personId, personRows] of rowsByPerson.entries()) {
     const first = personRows[0]
     if (!first?.khk) continue
+    sequence += 1
     const config = first.khk
     entries.push({
       key: personId,
       groupId: group.id,
       groupTitle: group.title,
-      no: config.no,
-      date: config.date,
-      unitCode: config.unitCode,
+      no: config.no ?? sequence,
+      date: config.date ?? group.periodEndDate ?? '',
+      unitCode: config.unitCode ?? first.unitCode ?? group.unitCode ?? '',
       name: first.name,
       nip: first.nip,
-      username: config.username,
-      unit: config.unit,
-      personnelCount: config.personnelCount,
-      os: config.os,
-      shiftHours: config.shiftHours,
-      cico: config.cico,
-      stdDays: config.stdDays,
-      rate: config.rate,
+      username: config.username ?? '',
+      unit: config.unit ?? first.unit ?? group.unitName ?? '',
+      personnelCount: config.personnelCount ?? new Set((group.rows ?? []).map((row) => row.personId)).size,
+      os: config.os ?? null,
+      shiftHours: config.shiftHours ?? 8,
+      cico: config.cico ?? '—',
+      stdDays: config.stdDays ?? 22,
+      rate: config.rate ?? 0,
       result: computePersonKhk(personRows, config),
     })
   }
   return entries.sort((a, b) => a.no - b.no)
+}
+
+export function buildKehadiranGroupsFromPayload(payload = {}) {
+  const month = String(payload.month ?? '').slice(0, 7)
+  const days = monthDayHeaders(month)
+  const periodEndDate = month && days.length ? `${month}-${String(days.length).padStart(2, '0')}` : ''
+  const stdDays = Number(payload.std_days ?? 22)
+  const groups = (payload.groups ?? []).map((group) => {
+    const schedulePublished = group.schedule?.status === 'PUBLISHED'
+    const scheduleCells = group.schedule?.cells ?? {}
+    const primaryCells = group.attendance?.primary ?? {}
+    const replacementCells = group.attendance?.replacements ?? {}
+    const rows = (group.employees ?? []).map((employee, index) => {
+      const scheduleMap = scheduleCells[employee.employee_id] ?? {}
+      const primaryMap = primaryCells[employee.employee_id] ?? {}
+      const replacementMap = replacementCells[employee.employee_id] ?? {}
+      const plan = days.map((day) => scheduleMap[String(day.day)] ?? '')
+      const overrides = days.map((day) => primaryMap[String(day.day)] ?? '')
+      const attendance = days.map((_, dayIndex) => overrides[dayIndex] || (schedulePublished ? plan[dayIndex] : ''))
+      const replacements = days.map((day) => replacementMap[String(day.day)] ?? '')
+      return {
+        id: employee.employee_id,
+        personId: employee.employee_id,
+        no: index + 1,
+        spanRows: 1,
+        name: employee.name,
+        nip: employee.nip,
+        unitCode: group.unit_code ?? '',
+        unitCode2: group.unit_code2 ?? '',
+        unit: employee.position_name || employee.unit_name || group.unit_name || '',
+        plan,
+        overrides,
+        attendance,
+        replacements,
+        khk: {
+          stdDays,
+          shiftHours: Number(employee.shift_hours ?? 8),
+          date: periodEndDate,
+          unitCode: group.unit_code ?? '',
+          unit: employee.position_name || employee.unit_name || group.unit_name || '',
+        },
+      }
+    })
+    return {
+      id: group.group_key,
+      title: group.title,
+      scheduleTitle: group.schedule_title ?? group.title,
+      unitId: group.unit_legacy_key ?? group.unit_id ?? null,
+      unitName: group.unit_name ?? '',
+      shortTitle: group.short_title ?? group.unit_name ?? 'Kelompok',
+      manageScope: group.group_type === 'ULP' ? 'ulp' : 'up3',
+      unitCode: group.unit_code ?? '',
+      unitCode2: group.unit_code2 ?? '',
+      canManageServer: group.can_manage !== false,
+      periodEndDate,
+      scheduleStatus: group.schedule?.status ?? 'DRAFT',
+      scheduleRevision: Number(group.schedule?.revision ?? 0),
+      scheduleExists: group.schedule?.exists === true,
+      schedulePublishedAt: group.schedule?.published_at ?? null,
+      attendanceStatus: group.attendance?.status ?? 'DRAFT',
+      attendanceRevision: Number(group.attendance?.revision ?? 0),
+      attendanceExists: group.attendance?.exists === true,
+      attendanceNeedsReview: group.attendance?.needs_review === true,
+      finalizedAt: group.attendance?.finalized_at ?? null,
+      rows,
+    }
+  })
+  return { groups, stdDays, canEditStdDays: payload.can_edit_std_days === true }
 }
 
 export function summarizeKhkRows(rows = []) {
@@ -250,68 +327,6 @@ export function filterKhkRows(rows, query = '') {
 
 export function countPersonRows(group) {
   return new Set((group.rows ?? []).map((row) => row.personId)).size
-}
-
-export function cloneKehadiranGroups(groups) {
-  return groups.map((group) => ({
-    ...group,
-    rows: group.rows.map((row) => ({
-      ...row,
-      khk: row.khk ? { ...row.khk } : null,
-      plan: [...row.plan],
-      attendance: [...row.attendance],
-      replacements: [...row.replacements],
-    })),
-  }))
-}
-
-function normalizeSavedArray(value, fallback, kind) {
-  if (!Array.isArray(value)) return [...fallback]
-  const allowed = kind === 'replacement'
-    ? (code) => code === '' || REPLACEMENT_CODE_SET.has(code)
-    : kind === 'plan'
-      ? (code) => code === '' || KEHADIRAN_SHIFT_CODES.includes(code)
-      : isPrimaryCode
-  return fallback.map((oldValue, index) => {
-    const candidate = normalizeKehadiranCode(value[index])
-    return allowed(candidate) ? candidate : oldValue
-  })
-}
-
-export function restoreKehadiranGroups(baseGroups, saved) {
-  const groups = cloneKehadiranGroups(baseGroups)
-  if (!saved || saved.version !== 1 || !Array.isArray(saved.groups)) return groups
-  const savedRows = new Map()
-  for (const group of saved.groups) {
-    for (const row of group.rows ?? []) {
-      if (row?.id) savedRows.set(row.id, row)
-    }
-  }
-  for (const group of groups) {
-    for (const row of group.rows) {
-      const savedRow = savedRows.get(row.id)
-      if (!savedRow) continue
-      row.plan = normalizeSavedArray(savedRow.plan, row.plan, 'plan')
-      row.attendance = normalizeSavedArray(savedRow.attendance, row.attendance, 'attendance')
-      row.replacements = normalizeSavedArray(savedRow.replacements, row.replacements, 'replacement')
-    }
-  }
-  return groups
-}
-
-export function serializeKehadiranState(groups) {
-  return {
-    version: 1,
-    groups: groups.map((group) => ({
-      id: group.id,
-      rows: group.rows.map((row) => ({
-        id: row.id,
-        plan: row.plan,
-        attendance: row.attendance,
-        replacements: row.replacements,
-      })),
-    })),
-  }
 }
 
 export function formatKehadiranNumber(value, options = {}) {

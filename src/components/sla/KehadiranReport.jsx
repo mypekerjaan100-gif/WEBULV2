@@ -1,33 +1,38 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import Icon from '../Icon.jsx'
-import { ConfirmationDialog } from '../ui/Primitives.jsx'
-import { KEHADIRAN_DEMO_GROUPS, KEHADIRAN_PERIOD } from '../../data/kehadiranDemoData.js'
+import { Button, ConfirmationDialog, Modal } from '../ui/Primitives.jsx'
 import {
   KEHADIRAN_ABSENCE_CODES,
   KEHADIRAN_CODE_INFO,
+  KEHADIRAN_MONTH_OPTIONS,
   KEHADIRAN_REPLACEMENT_CODES,
   KEHADIRAN_SHIFT_CODES,
+  buildKehadiranGroupsFromPayload,
   canEditGroup,
-  cloneKehadiranGroups,
   computeGroupKhkRows,
   filterGroupRows,
   filterKhkRows,
   formatExcelDate,
   formatKehadiranDecimal,
   formatKehadiranNumber,
-  formatKehadiranRupiah,
   formatMonthLabel,
   monthDayHeaders,
-  restoreKehadiranGroups,
-  serializeKehadiranState,
   summarizeKhkRows,
   visibleGroupsForAccess,
   workdayCount,
 } from '../../data/kehadiranDomain.js'
+import {
+  clearKehadiranReview,
+  finalizeKehadiranAttendance,
+  getKehadiranMonth,
+  publishKehadiranSchedule,
+  reopenKehadiranAttendance,
+  saveKehadiranCell,
+  setKehadiranShiftHours,
+  setKehadiranStdDays,
+} from '../../data/kehadiranRepository.js'
 import './KehadiranReport.css'
-
-const STORAGE_KEY = 'kehadiran-local-v1'
 
 const TABS = [
   { id: 'jadwal', label: 'Jadwal', icon: 'calendar' },
@@ -50,15 +55,9 @@ const KHK_COLUMNS = [
 const KHK_HEADER_CELLS = ['NO', 'TANGGAL', 'KODE UNIT', 'Nama', 'NIP', 'Username', 'UNIT', 'Jumlah Personil', 'Sistem Operasi', 'Shift (Jam)', 'Sinyal Cico']
 const KHK_TAIL_HEADERS = ['Kelebihan Hari', 'KJK', 'KJK (JAM)', 'TOTAL JAM DIBAYAR', 'UPAH PER JAM', 'JUMLAH', 'Jadwal KHK', 'KJK (JAM)', 'TOTAL JAM DIBAYAR', 'UPAH PER JAM', 'JUMLAH', 'CONTROL']
 
-function loadGroups(storageKey) {
-  try {
-    if (typeof window === 'undefined') return cloneKehadiranGroups(KEHADIRAN_DEMO_GROUPS)
-    const raw = window.localStorage.getItem(storageKey)
-    if (!raw) return cloneKehadiranGroups(KEHADIRAN_DEMO_GROUPS)
-    return restoreKehadiranGroups(KEHADIRAN_DEMO_GROUPS, JSON.parse(raw))
-  } catch {
-    return cloneKehadiranGroups(KEHADIRAN_DEMO_GROUPS)
-  }
+function currentMonthKey() {
+  const now = new Date()
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
 }
 
 function codeTone(code) {
@@ -97,16 +96,16 @@ const AttendanceGroupTable = memo(function AttendanceGroupTable({ group, mode, d
   const totalCols = metaCols + days.length + gapCols + replacementCols + 1
   const openEditor = (event, row, kind, dayIndex, day) => {
     if (!editable) return
-    const payload = {
+    const values = kind === 'plan' ? row.plan : kind === 'attendance' ? row.attendance : row.replacements
+    openEditorFromEvent(event, onOpenEditor, {
       groupId: group.id,
       rowId: row.id,
       kind,
       dayIndex,
       day: days[dayIndex]?.day ?? day,
       name: row.name,
-      currentCode: (kind === 'plan' ? row.plan : kind === 'attendance' ? row.attendance : row.replacements)[dayIndex] || '',
-    }
-    openEditorFromEvent(event, onOpenEditor, payload)
+      currentCode: values?.[dayIndex] || '',
+    })
   }
   const onCellKeyDown = (event, row, kind, dayIndex, day) => {
     if (!editable) return
@@ -199,7 +198,7 @@ const AttendanceGroupTable = memo(function AttendanceGroupTable({ group, mode, d
   )
 })
 
-function KhkTable({ rows, monthLabel }) {
+function KhkTable({ rows, monthLabel, canEditShift, onShiftChange, busy }) {
   return (
     <table className="kh-grid-table kh-khk-table">
       <colgroup>
@@ -239,19 +238,32 @@ function KhkTable({ rows, monthLabel }) {
           <tr><td colSpan={KHK_COLUMNS.length} className="kh-empty-row">Tidak ada data KHK untuk pilihan ini.</td></tr>
         ) : rows.map((row) => {
           const result = row.result
+          const shiftOptions = [...new Set([8, 12, Number(row.shiftHours) || 8])].sort((a, b) => a - b)
           return (
             <tr key={row.key} data-khk-person={row.key} data-group={row.groupId}>
               <td className="kh-stick kh-stick-1 kh-no">{row.no}</td>
-              <td className="kh-stick kh-stick-2 kh-center">{formatExcelDate(row.date)}</td>
+              <td className="kh-stick kh-stick-2 kh-center">{row.date ? formatExcelDate(row.date) : '—'}</td>
               <td className="kh-stick kh-stick-3 kh-unit-code">{row.unitCode}</td>
               <td className="kh-stick kh-stick-4 kh-name">{row.name}</td>
               <td className="kh-nip">{row.nip}</td>
-              <td className="kh-username">{row.username}</td>
+              <td className="kh-username">{row.username || '—'}</td>
               <td className="kh-unit">{row.unit}</td>
               <td className="kh-num">{row.personnelCount}</td>
-              <td className="kh-num">{row.os}</td>
-              <td className="kh-num">{row.shiftHours}</td>
-              <td className="kh-center">{row.cico}</td>
+              <td className="kh-num">{row.os ?? '—'}</td>
+              <td className="kh-num kh-shift-cell">
+                {canEditShift(row) ? (
+                  <select
+                    className="kh-shift-select"
+                    aria-label={`Shift jam ${row.name}`}
+                    value={row.shiftHours}
+                    disabled={busy}
+                    onChange={(event) => onShiftChange(row, Number(event.target.value))}
+                  >
+                    {shiftOptions.map((hours) => <option key={hours} value={hours}>{hours}</option>)}
+                  </select>
+                ) : row.shiftHours}
+              </td>
+              <td className="kh-center">{row.cico || '—'}</td>
               <td className="kh-num">{result.stdDays}</td>
               <td className="kh-num">{formatKehadiranNumber(result.stdHours)}</td>
               <td className="kh-num">{result.attDays}</td>
@@ -267,20 +279,84 @@ function KhkTable({ rows, monthLabel }) {
               <td className={`kh-num${result.excessDays > 0 ? ' is-positive' : ' is-zero'}`}>{formatKehadiranDecimal(result.excessDays)}</td>
               <td className="kh-num">—</td>
               <td className="kh-num">{formatKehadiranDecimal(result.kjkHours)}</td>
-              <td className="kh-num">{formatKehadiranDecimal(result.paidHours)}</td>
-              <td className="kh-num" title={Number(row.rate).toLocaleString('id-ID', { maximumFractionDigits: 4 })}>{formatKehadiranNumber(row.rate, { maximumFractionDigits: 0 })}</td>
-              <td className="kh-num kh-amount" title={Number(result.amount).toLocaleString('id-ID', { maximumFractionDigits: 2 })}>{formatKehadiranNumber(result.amount, { maximumFractionDigits: 0 })}</td>
+              <td className="kh-num kh-disabled-cell" title="Nominal KHK belum diaktifkan sampai tarif terverifikasi">—</td>
+              <td className="kh-num kh-disabled-cell" title="Nominal KHK belum diaktifkan sampai tarif terverifikasi">—</td>
+              <td className="kh-num kh-disabled-cell" title="Nominal KHK belum diaktifkan sampai tarif terverifikasi">—</td>
               <td className={`kh-num${result.scheduleKhkDays > 0 ? ' is-positive' : ' is-zero'}`}>{formatKehadiranDecimal(result.scheduleKhkDays)}</td>
               <td className="kh-num">{formatKehadiranDecimal(result.scheduleKjkHours)}</td>
-              <td className="kh-num">{formatKehadiranDecimal(result.schedulePaidHours)}</td>
-              <td className="kh-num">{formatKehadiranNumber(result.scheduleRate, { maximumFractionDigits: 0 })}</td>
-              <td className="kh-num kh-amount">{formatKehadiranNumber(result.scheduleAmount, { maximumFractionDigits: 0 })}</td>
+              <td className="kh-num kh-disabled-cell" title="Nominal KHK belum diaktifkan sampai tarif terverifikasi">—</td>
+              <td className="kh-num kh-disabled-cell" title="Nominal KHK belum diaktifkan sampai tarif terverifikasi">—</td>
+              <td className="kh-num kh-disabled-cell" title="Nominal KHK belum diaktifkan sampai tarif terverifikasi">—</td>
               <td className="kh-center kh-control-cell">{result.control}</td>
             </tr>
           )
         })}
       </tbody>
     </table>
+  )
+}
+
+function GroupActionBar({ group, tab, editable, busy, onPublish, onFinalize, onReopen, onClearReview }) {
+  const isPlan = tab === 'jadwal'
+  const published = group.scheduleStatus === 'PUBLISHED'
+  const finalized = group.attendanceStatus === 'FINAL'
+  return (
+    <div className="kh-group-bar">
+      <div className="kh-group-bar-title">
+        <strong>{group.shortTitle}</strong>
+        <span>{group.rows.length} petugas</span>
+        {group.attendanceNeedsReview && !finalized && <span className="kh-status-pill is-warning">Perlu diperiksa</span>}
+      </div>
+      <div className="kh-group-bar-actions">
+        {isPlan ? (
+          <>
+            <span className={`kh-status-pill ${published ? 'is-success' : 'is-neutral'}`}>
+              {published ? 'Jadwal terbit' : 'Draf jadwal'}
+            </span>
+            {editable && !published && (
+              <button
+                type="button"
+                className="kh-action-button is-primary"
+                disabled={busy || !group.scheduleExists}
+                onClick={() => onPublish(group)}
+              >
+                <Icon name="check-circle" size={14} /> Terbitkan Jadwal
+              </button>
+            )}
+            {editable && published && finalized && (
+              <span className="kh-group-note">Absensi sudah final. Buka kembali untuk mengubah jadwal.</span>
+            )}
+          </>
+        ) : (
+          <>
+            {!published ? (
+              <span className="kh-status-pill is-warning">Jadwal belum terbit</span>
+            ) : finalized ? (
+              <span className="kh-status-pill is-success">Absensi final</span>
+            ) : (
+              <span className="kh-status-pill is-info">Absensi draf</span>
+            )}
+            {editable && published && group.attendanceNeedsReview && !finalized && (
+              <button type="button" className="kh-action-button" disabled={busy} onClick={() => onClearReview(group)}>
+                <Icon name="check" size={14} /> Tandai sudah diperiksa
+              </button>
+            )}
+            {editable && published && !finalized && (
+              <button type="button" className="kh-action-button is-primary" disabled={busy} onClick={() => onFinalize(group)}>
+                <Icon name="lock" size={14} /> Finalkan Absensi
+              </button>
+            )}
+            {editable && finalized && (
+              <button type="button" className="kh-action-button" disabled={busy} onClick={() => onReopen(group)}>
+                <Icon name="refresh-cw" size={14} /> Buka Kembali
+              </button>
+            )}
+            {!editable && published && !finalized && <span className="kh-group-note">Hanya dapat dilihat</span>}
+            {!editable && !published && <span className="kh-group-note">Terbitkan jadwal terlebih dahulu</span>}
+          </>
+        )}
+      </div>
+    </div>
   )
 }
 
@@ -354,6 +430,7 @@ function CellEditor({ editor, days, monthLabel, onChoose, onClose }) {
                   className={`kh-cell-option${current === code ? ' is-current' : ''}`}
                   aria-label={`Pilih ${code}`}
                   aria-pressed={current === code}
+                  title={info?.time && info.time !== '—' ? `${info.label} · ${info.time}` : info?.label}
                   onClick={() => onChoose(code)}
                 >
                   <strong>{code}</strong>
@@ -365,7 +442,7 @@ function CellEditor({ editor, days, monthLabel, onChoose, onClose }) {
         </div>
       ))}
       <button type="button" className="kh-cell-clear" aria-label="Pilih kosong" data-kh-option="__clear__" onClick={() => onChoose('')}>
-        <Icon name="x-circle" size={14} /> Kosongkan sel
+        <Icon name="x-circle" size={14} /> {editor.kind === 'attendance' ? 'Kembalikan ke jadwal' : 'Kosongkan sel'}
       </button>
     </div>,
     document.body,
@@ -376,45 +453,84 @@ export default function KehadiranReport({
   accessRole = 'super',
   ownUnitId = null,
   previewActive = false,
-  storageKey = STORAGE_KEY,
+  contractId = null,
+  up3Id = null,
+  initialMonth = null,
+  onMonthChange,
   defaultTab = 'absensi',
   onEditorStateChange,
 }) {
-  const [groups, setGroups] = useState(() => loadGroups(storageKey))
+  const [month, setMonth] = useState(() => initialMonth || currentMonthKey())
+  const [groups, setGroups] = useState([])
+  const [stdDays, setStdDays] = useState(22)
+  const [stdDaysDraft, setStdDaysDraft] = useState('22')
+  const [canEditStdDays, setCanEditStdDays] = useState(false)
+  const [loadStatus, setLoadStatus] = useState('loading')
+  const [loadError, setLoadError] = useState('')
+  const [reloadToken, setReloadToken] = useState(0)
+  const [saving, setSaving] = useState(false)
+  const [busyAction, setBusyAction] = useState('')
   const [tab, setTab] = useState(defaultTab)
   const [groupFilter, setGroupFilter] = useState('all')
   const [query, setQuery] = useState('')
   const [editor, setEditor] = useState(null)
-  const [resetOpen, setResetOpen] = useState(false)
-  const [exporting, setExporting] = useState(false)
   const [notice, setNotice] = useState(null)
+  const [finalizeTarget, setFinalizeTarget] = useState(null)
+  const [reopenTarget, setReopenTarget] = useState(null)
+  const [reopenReason, setReopenReason] = useState('')
+  const [exporting, setExporting] = useState(false)
   const scrollRef = useRef(null)
-  const days = useMemo(() => monthDayHeaders(KEHADIRAN_PERIOD.month), [])
-  const monthLabel = KEHADIRAN_PERIOD.label
+  const savingRef = useRef(false)
+  const days = useMemo(() => monthDayHeaders(month), [month])
+  const monthLabel = formatMonthLabel(month).toUpperCase()
 
   useEffect(() => {
-    try {
-      if (typeof window !== 'undefined') {
-        window.localStorage.setItem(storageKey, JSON.stringify(serializeKehadiranState(groups)))
-      }
-    } catch {
-      // Prototipe lokal tetap berjalan meski localStorage dibatasi browser.
+    if (initialMonth && initialMonth !== month) setMonth(initialMonth)
+  }, [initialMonth]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    let cancelled = false
+    if (!contractId || !up3Id) {
+      setGroups([])
+      setLoadStatus('error')
+      setLoadError('Data organisasi belum tersedia untuk membuka Kehadiran.')
+      return undefined
     }
-  }, [groups, storageKey])
+    setLoadStatus('loading')
+    setLoadError('')
+    setEditor(null)
+    getKehadiranMonth({ contractId, up3Id, month })
+      .then((payload) => {
+        if (cancelled) return
+        const mapped = buildKehadiranGroupsFromPayload(payload)
+        setGroups(mapped.groups)
+        setStdDays(mapped.stdDays)
+        setStdDaysDraft(String(mapped.stdDays))
+        setCanEditStdDays(mapped.canEditStdDays)
+        setLoadStatus('ready')
+      })
+      .catch((error) => {
+        if (cancelled) return
+        setGroups([])
+        setLoadError(error?.message || 'Data kehadiran belum dapat dimuat.')
+        setLoadStatus('error')
+      })
+    return () => { cancelled = true }
+  }, [contractId, up3Id, month, reloadToken])
 
   useEffect(() => {
-    onEditorStateChange?.({ dirty: false, busy: false })
-  }, [onEditorStateChange])
+    onEditorStateChange?.({ dirty: false, busy: saving || Boolean(busyAction) })
+  }, [busyAction, onEditorStateChange, saving])
 
   useEffect(() => {
     if (!notice) return undefined
-    const timer = window.setTimeout(() => setNotice(null), 4000)
+    const timer = window.setTimeout(() => setNotice(null), 5000)
     return () => window.clearTimeout(timer)
   }, [notice])
 
   const visibleGroups = useMemo(
     () => visibleGroupsForAccess(groups, accessRole, ownUnitId),
-    [groups, accessRole, ownUnitId],
+    [accessRole, groups, ownUnitId],
   )
   const effectiveGroupFilter = useMemo(() => {
     if (visibleGroups.length === 1) return visibleGroups[0].id
@@ -429,66 +545,305 @@ export default function KehadiranReport({
     () => scopedGroups.filter((group) => !query.trim() || filterGroupRows(group, query).length > 0),
     [query, scopedGroups],
   )
-  const khkBaseRows = useMemo(
-    () => scopedGroups.flatMap((group) => computeGroupKhkRows(group)).sort((a, b) => a.no - b.no),
-    [scopedGroups],
-  )
+  const khkBaseRows = useMemo(() => {
+    const rows = scopedGroups.flatMap((group) => computeGroupKhkRows(group))
+    const periodEndDate = month && days.length ? `${month}-${String(days.length).padStart(2, '0')}` : ''
+    return rows.map((row, index) => ({ ...row, no: index + 1, date: row.date || periodEndDate }))
+  }, [days.length, month, scopedGroups])
   const khkRows = useMemo(() => filterKhkRows(khkBaseRows, query), [khkBaseRows, query])
   const khkSummary = useMemo(() => summarizeKhkRows(khkBaseRows), [khkBaseRows])
+  const editableGroupIds = useMemo(() => new Set(
+    scopedGroups
+      .filter((group) => group.canManageServer !== false && canEditGroup(group, accessRole, ownUnitId, previewActive))
+      .map((group) => group.id),
+  ), [accessRole, ownUnitId, previewActive, scopedGroups])
   const roleInfo = ROLE_INFO[accessRole] ?? ROLE_INFO.super
-  const ownUnitName = accessRole === 'admin-ulp'
-    ? visibleGroups[0]?.unitName ?? 'ULP'
-    : null
+  const ownUnitName = accessRole === 'admin-ulp' ? visibleGroups[0]?.unitName ?? 'ULP' : null
+  const isBusy = saving || Boolean(busyAction)
 
-  const openEditor = useCallback((payload) => {
-    setEditor(payload)
-  }, [])
+  const openEditor = useCallback((payload) => setEditor(payload), [])
   const closeEditor = useCallback(() => setEditor(null), [])
-  const handleChoose = useCallback((code) => {
-    if (!editor) return
-    const { groupId, rowId, kind, dayIndex } = editor
-    setGroups((current) => current.map((group) => {
-      if (group.id !== groupId) return group
-      return {
-        ...group,
-        rows: group.rows.map((row) => {
-          if (row.id !== rowId) return row
-          const currentValues = row[kind] || []
-          return {
-            ...row,
-            [kind]: currentValues.map((value, index) => (index === dayIndex ? code : value)),
-          }
-        }),
-      }
-    }))
-    setEditor(null)
-  }, [editor])
 
-  const handleTabChange = (nextTab) => {
+  const patchGroup = useCallback((groupId, updater) => {
+    setGroups((current) => current.map((group) => (group.id === groupId ? updater(group) : group)))
+  }, [])
+
+  const handleChoose = async (code) => {
+    if (!editor || savingRef.current) return
+    const currentEditor = editor
+    const group = groups.find((item) => item.id === currentEditor.groupId)
+    const row = group?.rows.find((item) => item.id === currentEditor.rowId)
+    if (!group || !row) {
+      setEditor(null)
+      return
+    }
+    const editableBase = group.canManageServer !== false && canEditGroup(group, accessRole, ownUnitId, previewActive)
+    if (!editableBase) {
+      setEditor(null)
+      return
+    }
+    const dayIndex = currentEditor.dayIndex
+    const kind = currentEditor.kind
+    const targetCode = code || ''
+    if (kind === 'plan' && group.attendanceStatus === 'FINAL') {
+      setEditor(null)
+      setNotice({ tone: 'warning', message: 'Absensi sudah final. Buka kembali absensi untuk mengubah jadwal.' })
+      return
+    }
+    if (kind !== 'plan' && group.scheduleStatus !== 'PUBLISHED') {
+      setEditor(null)
+      setNotice({ tone: 'warning', message: 'Terbitkan jadwal terlebih dahulu sebelum mengisi absensi.' })
+      return
+    }
+    if (kind !== 'plan' && group.attendanceStatus === 'FINAL') {
+      setEditor(null)
+      setNotice({ tone: 'warning', message: 'Absensi sudah final. Buka kembali absensi untuk melakukan koreksi.' })
+      return
+    }
+    setEditor(null)
+    setSaving(true)
+    savingRef.current = true
+    try {
+      if (kind === 'plan') {
+        const response = await saveKehadiranCell({
+          contractId, up3Id, month, groupKey: group.id, employeeId: row.id,
+          sheetKind: 'schedule', day: dayIndex + 1, code: targetCode || null,
+          expectedRevision: group.scheduleRevision,
+        })
+        const wasPublished = group.scheduleStatus === 'PUBLISHED'
+        const nextCode = response.code || ''
+        patchGroup(group.id, (current) => ({
+          ...current,
+          scheduleExists: Boolean(current.scheduleExists || response.revision > 0 || nextCode),
+          scheduleStatus: response.status,
+          scheduleRevision: response.revision,
+          attendanceNeedsReview: current.attendanceNeedsReview || response.needs_review === true,
+          rows: current.rows.map((item) => {
+            if (item.id !== row.id) return item
+            const hasOverride = Boolean(item.overrides?.[dayIndex])
+            return {
+              ...item,
+              plan: item.plan.map((value, index) => (index === dayIndex ? nextCode : value)),
+              attendance: wasPublished && !hasOverride
+                ? item.attendance.map((value, index) => (index === dayIndex ? nextCode : value))
+                : item.attendance,
+            }
+          }),
+        }))
+        if (response.needs_review) {
+          setNotice({ tone: 'warning', message: 'Jadwal diperbarui. Absensi kelompok ini ditandai perlu diperiksa kembali.' })
+        }
+      } else if (kind === 'attendance') {
+        const planCode = row.plan[dayIndex] || ''
+        const sendCode = targetCode === '' || targetCode === planCode ? null : targetCode
+        const response = await saveKehadiranCell({
+          contractId, up3Id, month, groupKey: group.id, employeeId: row.id,
+          sheetKind: 'attendance_primary', day: dayIndex + 1, code: sendCode,
+          expectedRevision: group.attendanceRevision,
+        })
+        patchGroup(group.id, (current) => ({
+          ...current,
+          attendanceExists: Boolean(current.attendanceExists || response.revision > 0 || response.override_code),
+          attendanceStatus: response.status,
+          attendanceRevision: response.revision,
+          attendanceNeedsReview: response.needs_review === true,
+          rows: current.rows.map((item) => (item.id === row.id ? {
+            ...item,
+            overrides: item.overrides.map((value, index) => (index === dayIndex ? (response.override_code || '') : value)),
+            attendance: item.attendance.map((value, index) => (index === dayIndex ? (response.effective_code || '') : value)),
+          } : item)),
+        }))
+      } else {
+        const response = await saveKehadiranCell({
+          contractId, up3Id, month, groupKey: group.id, employeeId: row.id,
+          sheetKind: 'attendance_replacement', day: dayIndex + 1, code: targetCode || null,
+          expectedRevision: group.attendanceRevision,
+        })
+        patchGroup(group.id, (current) => ({
+          ...current,
+          attendanceExists: Boolean(current.attendanceExists || response.revision > 0 || response.override_code),
+          attendanceStatus: response.status,
+          attendanceRevision: response.revision,
+          attendanceNeedsReview: response.needs_review === true,
+          rows: current.rows.map((item) => (item.id === row.id ? {
+            ...item,
+            replacements: item.replacements.map((value, index) => (index === dayIndex ? (response.override_code || '') : value)),
+          } : item)),
+        }))
+      }
+    } catch (error) {
+      setNotice({ tone: 'error', message: error?.message || 'Perubahan belum dapat disimpan.' })
+      if (error?.code === '40001') setReloadToken((value) => value + 1)
+    } finally {
+      savingRef.current = false
+      setSaving(false)
+    }
+  }
+
+  const runGroupAction = async (key, action) => {
+    if (busyAction) return
+    setBusyAction(key)
+    try {
+      await action()
+    } catch (error) {
+      setNotice({ tone: 'error', message: error?.message || 'Tindakan belum dapat dilakukan.' })
+      if (error?.code === '40001') setReloadToken((value) => value + 1)
+    } finally {
+      setBusyAction('')
+    }
+  }
+
+  const handlePublish = (group) => runGroupAction(`publish:${group.id}`, async () => {
+    const response = await publishKehadiranSchedule({
+      contractId, up3Id, month, groupKey: group.id, expectedRevision: group.scheduleRevision,
+    })
+    patchGroup(group.id, (current) => ({
+      ...current,
+      scheduleExists: current.scheduleExists || response.revision > 0,
+      scheduleStatus: response.status,
+      scheduleRevision: response.revision,
+      schedulePublishedAt: response.published_at ?? current.schedulePublishedAt,
+      attendanceNeedsReview: response.needs_review ? true : current.attendanceNeedsReview,
+      rows: current.rows.map((row) => ({
+        ...row,
+        attendance: row.plan.map((code, index) => row.overrides?.[index] || code),
+      })),
+    }))
+    setNotice({ tone: 'success', message: `Jadwal ${group.shortTitle} berhasil diterbitkan.` })
+  })
+
+  const askFinalize = (group) => setFinalizeTarget(group)
+  const confirmFinalize = async () => {
+    const group = finalizeTarget
+    if (!group) return
+    setFinalizeTarget(null)
+    await runGroupAction(`finalize:${group.id}`, async () => {
+      const response = await finalizeKehadiranAttendance({
+        contractId, up3Id, month, groupKey: group.id, expectedRevision: group.attendanceRevision,
+      })
+      patchGroup(group.id, (current) => ({
+        ...current,
+        attendanceExists: true,
+        attendanceStatus: response.status,
+        attendanceRevision: response.revision,
+        attendanceNeedsReview: false,
+        finalizedAt: response.finalized_at ?? current.finalizedAt,
+      }))
+      setNotice({ tone: 'success', message: `Absensi ${group.shortTitle} berhasil difinalkan.` })
+    })
+  }
+
+  const askReopen = (group) => {
+    setReopenReason('')
+    setReopenTarget(group)
+  }
+  const confirmReopen = async () => {
+    const group = reopenTarget
+    const reason = reopenReason.trim()
+    if (!group || reason.length < 3) return
+    setReopenTarget(null)
+    await runGroupAction(`reopen:${group.id}`, async () => {
+      const response = await reopenKehadiranAttendance({
+        contractId, up3Id, month, groupKey: group.id, reason, expectedRevision: group.attendanceRevision,
+      })
+      patchGroup(group.id, (current) => ({
+        ...current,
+        attendanceStatus: response.status,
+        attendanceRevision: response.revision,
+        attendanceNeedsReview: response.needs_review === true,
+        finalizedAt: null,
+      }))
+      setReopenReason('')
+      setNotice({ tone: 'success', message: `Absensi ${group.shortTitle} dibuka kembali untuk koreksi.` })
+    })
+  }
+
+  const handleClearReview = (group) => runGroupAction(`review:${group.id}`, async () => {
+    const response = await clearKehadiranReview({
+      contractId, up3Id, month, groupKey: group.id, expectedRevision: group.attendanceRevision,
+    })
+    patchGroup(group.id, (current) => ({
+      ...current,
+      attendanceStatus: response.status,
+      attendanceRevision: response.revision,
+      attendanceNeedsReview: false,
+    }))
+    setNotice({ tone: 'success', message: `Absensi ${group.shortTitle} sudah ditandai diperiksa.` })
+  })
+
+  const handleStdDaysBlur = async () => {
+    const next = Number(stdDaysDraft)
+    const canEdit = canEditStdDays && !previewActive && (accessRole === 'super' || accessRole === 'admin-up3')
+    if (!canEdit) {
+      setStdDaysDraft(String(stdDays))
+      return
+    }
+    if (!Number.isInteger(next) || next < 1 || next > 31) {
+      setStdDaysDraft(String(stdDays))
+      setNotice({ tone: 'warning', message: 'Hari kerja standar harus berupa angka 1 sampai 31.' })
+      return
+    }
+    if (next === stdDays) return
+    setBusyAction('std-days')
+    try {
+      const response = await setKehadiranStdDays({ contractId, up3Id, month, stdDays: next })
+      const saved = Number(response?.std_days ?? next)
+      setStdDays(saved)
+      setStdDaysDraft(String(saved))
+      setGroups((current) => current.map((group) => ({
+        ...group,
+        rows: group.rows.map((row) => ({ ...row, khk: { ...row.khk, stdDays: saved } })),
+      })))
+      setNotice({ tone: 'success', message: 'Hari kerja standar berhasil diperbarui.' })
+    } catch (error) {
+      setStdDaysDraft(String(stdDays))
+      setNotice({ tone: 'error', message: error?.message || 'Hari kerja standar belum dapat disimpan.' })
+    } finally {
+      setBusyAction('')
+    }
+  }
+
+  const handleShiftChange = async (row, shiftHours) => {
+    if (busyAction || savingRef.current) return
+    const group = groups.find((item) => item.id === row.groupId)
+    if (!group) return
+    setBusyAction(`shift:${row.key}`)
+    try {
+      const response = await setKehadiranShiftHours({
+        contractId, up3Id, month, groupKey: group.id, employeeId: row.key, shiftHours,
+      })
+      const saved = Number(response?.shift_hours ?? shiftHours)
+      patchGroup(group.id, (current) => ({
+        ...current,
+        rows: current.rows.map((item) => (item.id === row.key ? { ...item, khk: { ...item.khk, shiftHours: saved } } : item)),
+      }))
+      setNotice({ tone: 'success', message: `Jam shift ${row.name} diatur menjadi ${saved} jam.` })
+    } catch (error) {
+      setNotice({ tone: 'error', message: error?.message || 'Jam shift belum dapat disimpan.' })
+    } finally {
+      setBusyAction('')
+    }
+  }
+
+  const handleTabClick = (nextTab) => {
     setTab(nextTab)
     setEditor(null)
-  }
-  const scrollSheetToTop = () => {
-    if (!scrollRef.current) return
-    scrollRef.current.scrollTop = 0
-    scrollRef.current.scrollLeft = 0
-  }
-  const handleTabClick = (nextTab) => {
-    handleTabChange(nextTab)
-    scrollSheetToTop()
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = 0
+      scrollRef.current.scrollLeft = 0
+    }
   }
 
-  const handleReset = () => {
-    setGroups(cloneKehadiranGroups(KEHADIRAN_DEMO_GROUPS))
+  const handleMonthChange = (nextMonth) => {
+    setMonth(nextMonth)
     setGroupFilter('all')
     setQuery('')
     setEditor(null)
-    setResetOpen(false)
-    setNotice({ tone: 'success', message: 'Data contoh lokal dikembalikan ke kondisi awal.' })
+    onMonthChange?.(nextMonth)
   }
 
   const handleExport = async () => {
-    if (exporting) return
+    if (exporting || loadStatus !== 'ready') return
     setExporting(true)
     try {
       const spreadsheetModule = await import('xlsx-js-style')
@@ -499,7 +854,7 @@ export default function KehadiranReport({
         .filter((group) => group.rows.length > 0)
       const { workbook, filename } = buildKehadiranWorkbook(XLSX, {
         tab,
-        month: KEHADIRAN_PERIOD.month,
+        month,
         monthLabel,
         days,
         groups: exportGroups,
@@ -526,9 +881,10 @@ export default function KehadiranReport({
   const totalKhkPeople = khkSummary.people
   const sheetFileLabel = tab === 'jadwal' ? 'Jadwal Piket' : tab === 'absensi' ? '11. ABSENSI' : '11. FORM KHK'
   const sheetMetaLabel = tab === 'khk'
-    ? `${totalKhkPeople} petugas · ${formatMonthLabel(KEHADIRAN_PERIOD.month)}`
+    ? `${totalKhkPeople} petugas · ${formatMonthLabel(month)}`
     : `${totalVisiblePeople} petugas · ${totalVisibleRows} baris · ${days.length} hari`
   const canPickGroup = visibleGroups.length > 1
+  const canEditStdDaysNow = canEditStdDays && !previewActive && (accessRole === 'super' || accessRole === 'admin-up3')
 
   return (
     <section className="kh-module" aria-label="Kehadiran">
@@ -546,8 +902,8 @@ export default function KehadiranReport({
               <small>{roleInfo.helper}</small>
             </span>
           </span>
-          <span className="kh-local-badge" title="Prototipe lokal: data contoh tersimpan di browser ini, tidak terhubung ke database.">
-            <Icon name="lock" size={12} /> Data lokal · belum ke database
+          <span className="kh-db-badge" title="Data kehadiran tersimpan di database dan dibatasi sesuai kewenangan akun.">
+            <Icon name="check-circle" size={13} /> Data resmi · tersimpan di database
           </span>
         </div>
       </div>
@@ -574,21 +930,24 @@ export default function KehadiranReport({
           {previewActive ? (
             <span className="kh-readonly-chip"><Icon name="lock" size={12} /> Mode pratinjau · hanya lihat</span>
           ) : (
-            <span className="kh-autosave-chip"><Icon name="check-circle" size={13} /> Tersimpan otomatis di perangkat ini</span>
+            <span className={`kh-autosave-chip${isBusy ? ' is-saving' : ''}`}>
+              <Icon name={isBusy ? 'loader' : 'check-circle'} size={13} className={isBusy ? 'ui-icon-spin' : ''} />
+              {isBusy ? 'Menyimpan...' : 'Tersimpan di database'}
+            </span>
           )}
-          {!previewActive && (
-            <button type="button" className="kh-reset-button" onClick={() => setResetOpen(true)}>
-              <Icon name="refresh-cw" size={13} /> Reset data contoh
-            </button>
-          )}
+          <button type="button" className="kh-reset-button" onClick={() => setReloadToken((value) => value + 1)} disabled={loadStatus === 'loading'}>
+            <Icon name="refresh-cw" size={13} /> Muat ulang
+          </button>
         </div>
       </div>
 
       <div className="kh-filter-bar">
         <label className="kh-control">
           <span>Bulan</span>
-          <select aria-label="Pilih bulan" value={KEHADIRAN_PERIOD.month} onChange={() => {}}>
-            <option value={KEHADIRAN_PERIOD.month}>{formatMonthLabel(KEHADIRAN_PERIOD.month)}</option>
+          <select aria-label="Pilih bulan" value={month} onChange={(event) => handleMonthChange(event.target.value)}>
+            {KEHADIRAN_MONTH_OPTIONS.map((option) => (
+              <option key={option} value={option}>{formatMonthLabel(option)}</option>
+            ))}
           </select>
         </label>
         <label className="kh-control kh-control-group">
@@ -596,8 +955,8 @@ export default function KehadiranReport({
           <select
             aria-label="Pilih kelompok"
             value={effectiveGroupFilter}
-            disabled={!canPickGroup}
-            onChange={(event) => { setGroupFilter(event.target.value); setEditor(null); scrollSheetToTop() }}
+            disabled={!canPickGroup || loadStatus !== 'ready'}
+            onChange={(event) => { setGroupFilter(event.target.value); setEditor(null); if (scrollRef.current) { scrollRef.current.scrollTop = 0; scrollRef.current.scrollLeft = 0 } }}
           >
             {canPickGroup && <option value="all">Semua kelompok ({visibleGroups.length})</option>}
             {visibleGroups.map((group) => (
@@ -621,7 +980,7 @@ export default function KehadiranReport({
           </span>
         </label>
         <div className="kh-filter-actions">
-          <button type="button" className="kh-export-button" onClick={handleExport} disabled={exporting}>
+          <button type="button" className="kh-export-button" onClick={handleExport} disabled={exporting || loadStatus !== 'ready'}>
             <Icon name="download" size={14} /> {exporting ? 'Menyiapkan...' : 'Ekspor Excel'}
           </button>
         </div>
@@ -629,12 +988,12 @@ export default function KehadiranReport({
 
       {notice && (
         <div className={`kh-notice is-${notice.tone}`} role="status">
-          <Icon name={notice.tone === 'error' ? 'alert-triangle' : 'check-circle'} size={14} />
+          <Icon name={notice.tone === 'error' ? 'alert-triangle' : notice.tone === 'warning' ? 'alert-triangle' : 'check-circle'} size={14} />
           <span>{notice.message}</span>
         </div>
       )}
 
-      {tab === 'khk' && (
+      {tab === 'khk' && loadStatus === 'ready' && (
         <div className="kh-stats" aria-label="Ringkasan KHK">
           <div className="kh-stat">
             <span>Petugas KHK</span>
@@ -652,9 +1011,9 @@ export default function KehadiranReport({
             <small>Rumus Form KHK · Sakit/Cuti/Izin 1 jam/hari</small>
           </div>
           <div className="kh-stat">
-            <span>Jumlah KHK</span>
-            <strong>{formatKehadiranRupiah(khkSummary.amount)}</strong>
-            <small>Estimasi dari upah per jam contoh</small>
+            <span>Total PGC</span>
+            <strong>{khkSummary.pgc} <em>hari</em></strong>
+            <small>Nominal pembayaran belum diaktifkan</small>
           </div>
         </div>
       )}
@@ -677,7 +1036,23 @@ export default function KehadiranReport({
                 <span><i className="kh-legend-dot is-replacement" />PGC/PGI/PGS</span>
               </div>
             ) : (
-              <span className="kh-sheet-meta">Sumber: tab Absensi · rumus mengikuti Form KHK</span>
+              <>
+                <label className="kh-std-days-control">
+                  <span>Hari kerja standar</span>
+                  <input
+                    aria-label="Hari kerja standar"
+                    type="number"
+                    min="1"
+                    max="31"
+                    value={stdDaysDraft}
+                    disabled={!canEditStdDaysNow || Boolean(busyAction) || loadStatus !== 'ready'}
+                    onChange={(event) => setStdDaysDraft(event.target.value)}
+                    onBlur={handleStdDaysBlur}
+                    onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }}
+                  />
+                </label>
+                <span className="kh-sheet-meta">Sumber: tab Absensi · rumus Form KHK</span>
+              </>
             )}
           </div>
         </div>
@@ -688,27 +1063,60 @@ export default function KehadiranReport({
           aria-label="Lembar kerja Kehadiran, geser horizontal untuk seluruh kolom"
           onScroll={() => { if (editor) setEditor(null) }}
         >
-          {tab === 'khk' ? (
-            <KhkTable rows={khkRows} monthLabel={monthLabel} />
+          {loadStatus === 'loading' ? (
+            <div className="kh-empty-state">
+              <Icon name="loader" size={22} className="ui-icon-spin" />
+              <strong>Memuat data kehadiran</strong>
+              <span>Mengambil jadwal, absensi, dan data pegawai dari database.</span>
+            </div>
+          ) : loadStatus === 'error' ? (
+            <div className="kh-empty-state">
+              <Icon name="alert-triangle" size={22} />
+              <strong>Data kehadiran belum dapat dimuat</strong>
+              <span>{loadError}</span>
+              <button type="button" className="kh-action-button" onClick={() => setReloadToken((value) => value + 1)}>Coba lagi</button>
+            </div>
+          ) : tab === 'khk' ? (
+            <KhkTable
+              rows={khkRows}
+              monthLabel={monthLabel}
+              canEditShift={(row) => editableGroupIds.has(row.groupId) && !busyAction}
+              onShiftChange={handleShiftChange}
+              busy={Boolean(busyAction)}
+            />
           ) : displayGroups.length === 0 ? (
             <div className="kh-empty-state">
-              <Icon name="search" size={22} />
+              <Icon name={query.trim() ? 'search' : 'calendar'} size={22} />
               <strong>{query.trim() ? 'Petugas tidak ditemukan' : 'Belum ada kelompok yang dapat ditampilkan'}</strong>
               <span>{query.trim() ? 'Coba kata kunci nama, NIP, atau unit lain.' : 'Pastikan akun Anda terhubung ke unit yang tersedia.'}</span>
             </div>
           ) : displayGroups.map((group) => {
-            const editable = canEditGroup(group, accessRole, ownUnitId, previewActive)
+            const editableBase = group.canManageServer !== false && canEditGroup(group, accessRole, ownUnitId, previewActive)
+            const editable = tab === 'jadwal'
+              ? editableBase && group.attendanceStatus !== 'FINAL'
+              : editableBase && group.scheduleStatus === 'PUBLISHED' && group.attendanceStatus !== 'FINAL'
             return (
-              <AttendanceGroupTable
-                key={`${tab}-${group.id}`}
-                group={group}
-                mode={tab === 'jadwal' ? 'plan' : 'attendance'}
-                days={days}
-                monthLabel={monthLabel}
-                editable={editable}
-                query={query}
-                onOpenEditor={openEditor}
-              />
+              <div className="kh-group-block" key={`${tab}-${group.id}`}>
+                <GroupActionBar
+                  group={group}
+                  tab={tab}
+                  editable={editableBase}
+                  busy={isBusy}
+                  onPublish={handlePublish}
+                  onFinalize={askFinalize}
+                  onReopen={askReopen}
+                  onClearReview={handleClearReview}
+                />
+                <AttendanceGroupTable
+                  group={group}
+                  mode={tab === 'jadwal' ? 'plan' : 'attendance'}
+                  days={days}
+                  monthLabel={monthLabel}
+                  editable={editable}
+                  query={query}
+                  onOpenEditor={openEditor}
+                />
+              </div>
             )
           })}
         </div>
@@ -729,12 +1137,13 @@ export default function KehadiranReport({
           <span><b>PGI</b> Pengganti Izin</span>
           <span><b>PGS</b> Pengganti Sakit</span>
           <span>Hanya <b>PGC</b> yang menambah KHK; <b>TK</b> tidak digunakan.</span>
+          <span>Nominal pembayaran belum diaktifkan sampai tabel Jam Lembur dan tarif terverifikasi.</span>
         </div>
         {!previewActive && (
           <div className="kh-footnote-block kh-footnote-hint">
-            <strong>Cara edit</strong>
-            <span>Klik sel kode untuk mengubah. Pada tab Jadwal hanya tersedia <b>P, S, M, SP, L</b>; tab Absensi juga menerima <b>Sakit, Cuti, Izin, PGC, PGI, PGS</b> dan kolom <b>Pengganti Hari Sama</b>.</span>
-            <span>Kolom KHK menghitung otomatis dari Absensi. Perubahan disimpan di browser lokal ini.</span>
+            <strong>Alur pengisian</strong>
+            <span>Susun dan terbitkan <b>Jadwal</b> terlebih dahulu. <b>Absensi</b> memakai jadwal terbit sebagai dasar; perubahan disimpan sebagai catatan absensi tanpa menimpa jadwal.</span>
+            <span>Finalkan absensi setelah diperiksa. Koreksi absensi final dilakukan dengan membuka kembali dan menuliskan alasan yang tercatat di riwayat.</span>
           </div>
         )}
       </div>
@@ -750,16 +1159,47 @@ export default function KehadiranReport({
       )}
 
       <ConfirmationDialog
-        open={resetOpen}
-        title="Kembalikan data contoh?"
-        description="Semua perubahan lokal pada Jadwal, Absensi, Pengganti Hari Sama, dan KHK akan dikembalikan ke data template November 2026. Tindakan ini tidak menyentuh database."
-        confirmLabel="Kembalikan"
+        open={Boolean(finalizeTarget)}
+        title="Finalkan absensi?"
+        description={`Absensi ${finalizeTarget?.shortTitle || ''} akan dikunci. Setelah final, perubahan hanya dapat dilakukan dengan membuka kembali absensi dan menuliskan alasan koreksi.`}
+        confirmLabel="Finalkan"
         cancelLabel="Batal"
-        confirmTone="warning"
-        icon="refresh-cw"
-        onConfirm={handleReset}
-        onCancel={() => setResetOpen(false)}
+        confirmTone="primary"
+        icon="lock"
+        loading={Boolean(busyAction)}
+        onConfirm={confirmFinalize}
+        onCancel={() => { if (!busyAction) setFinalizeTarget(null) }}
       />
+
+      <Modal
+        open={Boolean(reopenTarget)}
+        title="Buka kembali absensi"
+        size="small"
+        closeOnBackdrop={!busyAction}
+        dismissDisabled={Boolean(busyAction)}
+        onClose={() => { if (!busyAction) { setReopenTarget(null); setReopenReason('') } }}
+        footer={(
+          <>
+            <Button variant="secondary" disabled={Boolean(busyAction)} onClick={() => { setReopenTarget(null); setReopenReason('') }}>Batal</Button>
+            <Button variant="primary" disabled={Boolean(busyAction) || reopenReason.trim().length < 3} onClick={confirmReopen}>
+              {busyAction ? 'Memproses...' : 'Buka Kembali'}
+            </Button>
+          </>
+        )}
+      >
+        <p className="kh-modal-help">
+          Absensi {reopenTarget?.shortTitle || ''} akan dikembalikan ke draf untuk koreksi. Alasan koreksi wajib diisi dan akan tercatat di riwayat.
+        </p>
+        <textarea
+          className="ui-control kh-reopen-textarea"
+          aria-label="Alasan koreksi"
+          rows={3}
+          value={reopenReason}
+          disabled={Boolean(busyAction)}
+          placeholder="Contoh: koreksi kode pengganti cuti setelah verifikasi struk..."
+          onChange={(event) => setReopenReason(event.target.value)}
+        />
+      </Modal>
     </section>
   )
 }
