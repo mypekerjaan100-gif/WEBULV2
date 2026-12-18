@@ -4,7 +4,7 @@ import { prepareToolEvidence } from '../../data/toolEvidence.js'
 import {
   TOOL_ISSUE_ACTIONS,
   TOOL_ISSUE_NOTE_MAX,
-  nextToolIssueAction,
+  availableToolIssueActions,
   toolIssueStatus,
   toolIssuesForScope,
 } from '../../data/toolIssueWorkflow.js'
@@ -30,7 +30,11 @@ export default function CoordinatorToolIssues({ contractId, up3Id, ulpId, vehicl
       .finally(() => { clearTimeout(timeout); if (active) setLoading(false) })
     return () => { active = false; clearTimeout(timeout) }
   }, [contractId, up3Id, reload, reloadToken])
-  const visible = toolIssuesForScope(rows, { ulpId: ulpId || null, vehicleId: vehicleId || null })
+  const visible = toolIssuesForScope(rows, {
+    ulpId: ulpId || null,
+    vehicleId: vehicleId || null,
+    mode,
+  })
   const openForm = (row, action) => {
     setForm({ row, action, time: pontianakInputValue(), note: '', files: [] })
     setFormError('')
@@ -73,21 +77,30 @@ export default function CoordinatorToolIssues({ contractId, up3Id, ulpId, vehicl
       <Button variant="secondary" size="small" disabled={loading || busy} onClick={() => setReload((value) => value + 1)}>Muat ulang</Button>
     </div>
     <p className="tool-muted">{mode === 'area'
-      ? 'Koordinator Area menyetujui penggantian lalu mencatat penyerahan alat pengganti kepada Koordinator ULP sebagai tahap terpisah.'
-      : 'Koordinator ULP memverifikasi kerusakan, mengonfirmasi penerimaan alat dari Koordinator Area, lalu mencatat penyerahan kepada K3.'}</p>
-    <p className="tool-muted">Urutan: K3 melaporkan kerusakan → Koordinator ULP memverifikasi → Koordinator Area menyetujui dan menyerahkan alat → Koordinator ULP menerima dan menyerahkan kepada K3 → K3 mengonfirmasi penerimaan akhir.</p>
+      ? 'Hanya laporan yang sudah diverifikasi dan diteruskan Koordinator ULP yang masuk ke antrean Area. Koordinator Area menyetujui penggantian lalu mencatat penyerahan alat pengganti kepada Koordinator ULP.'
+      : 'Setelah verifikasi, pilih Selesaikan di ULP jika pengganti sudah tersedia atau Teruskan ke Area jika membutuhkan bantuan Area.'}</p>
+    <p className="tool-muted">Urutan: K3 melaporkan → ULP memverifikasi → ULP menyelesaikan sendiri atau meneruskan ke Area → alat diserahkan kepada K3 → K3 mengonfirmasi penerimaan akhir.</p>
     {loading ? <p role="status">Memuat laporan kerusakan...</p> : error ? <Alert tone="danger">{error}</Alert> : <>
       <p>{visible.length} laporan kerusakan terbuka</p>
       <div className="tool-issue-grid">{visible.map((row) => {
-        const action = nextToolIssueAction(row, mode)
-        const actionConfig = action ? TOOL_ISSUE_ACTIONS[action] : null
+        const actions = availableToolIssueActions(row, mode)
         return <article className="tool-issue-card" key={row.id}>
           <strong>{row.equipment_name}</strong>
           <span>{units.find((unit) => unit.uuid === row.ulp_id)?.displayName || row.ulp_id?.slice(0, 8)} · {row.vehicle_label} · {row.plate_display || 'Nopol belum diisi'}</span>
           <p className="tool-note"><strong>Status:</strong> {toolIssueStatus(row)}</p>
           <span>Dilaporkan {formatDateTime(row.opened_at)}</span>
           <ToolIssueTimeline issue={row} compact />
-          {action && <Button variant="primary" size="small" onClick={() => openForm(row, action)}>{actionConfig.cardLabel}</Button>}
+          {actions.map((action, index) => {
+            const actionConfig = TOOL_ISSUE_ACTIONS[action]
+            return <Button
+              key={action}
+              variant={index === 0 ? 'primary' : 'secondary'}
+              size="small"
+              onClick={() => openForm(row, action)}
+            >
+              {actionConfig.cardLabel}
+            </Button>
+          })}
         </article>
       })}</div>
       {!visible.length && <p>Tidak ada laporan kerusakan terbuka pada scope ini.</p>}

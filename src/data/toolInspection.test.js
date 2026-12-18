@@ -281,7 +281,13 @@ assert(workflow.includes('Verifikasi Kerusakan'), 'Aksi verifikasi kerusakan hil
 assert(workflow.includes('Setujui Penggantian'), 'Aksi persetujuan Area hilang')
 assert(workflow.includes('Catat Penyerahan kepada Koordinator ULP'), 'Penyerahan Area hilang')
 assert(workflow.includes('Catat Penyerahan kepada K3'), 'Penyerahan ULP hilang')
-assert(coordinator.includes('toolIssuesForScope(rows, { ulpId: ulpId || null, vehicleId: vehicleId || null })'), 'Semua issue terbuka harus dibatasi pada ULP dan kendaraan yang dipilih')
+assert(
+  coordinator.includes('toolIssuesForScope(rows, {')
+    && coordinator.includes('ulpId: ulpId || null,')
+    && coordinator.includes('vehicleId: vehicleId || null,')
+    && coordinator.includes('mode,'),
+  'Semua issue terbuka harus dibatasi pada ULP, kendaraan, dan jalur yang dipilih',
+)
 assert(workflow.includes('export function toolIssuesForScope'), 'Helper filter scope issue terbuka hilang')
 assert(coordinator.includes('Dilaporkan') && !coordinator.includes('toolIssueMonthLabel'), 'Panel harus menampilkan tanggal temuan tanpa membatasi periode')
 assert(report.includes('CoordinatorToolIssues contractId={contractUuid} up3Id={up3Uuid} ulpId={ulpId}'), 'Halaman harus meneruskan scope ULP ke panel verifikasi')
@@ -289,7 +295,7 @@ assert(report.includes('{canVerifyIssue && issueWorkflowRole && <CoordinatorTool
 assert(report.includes('canVerifyIssue && !selectedVehicle'), 'Ringkasan issue harus dibatasi pada Koordinator ULP')
 assert(workflow.includes('Menunggu verifikasi kerusakan oleh Koordinator ULP'), 'Status menunggu verifikasi hilang')
 assert(matrix.includes('toolIssueStatus(issue)'), 'Matriks harus memakai status tahap bersama')
-assert(matrix.includes('ulp_handed_over_at'), 'Penyerahan ULP harus menjadi syarat konfirmasi K3')
+assert(matrix.includes('toolIssueReadyForK3At'), 'Penyerahan ULP/penyelesaian ULP harus menjadi syarat konfirmasi K3')
 assert(panel.includes('toolIssueStatus(issue)'), 'Panel unit harus memakai status tahap bersama')
 assert(repo.includes('advanceToolIssue'), 'Repository tahapan issue hilang')
 

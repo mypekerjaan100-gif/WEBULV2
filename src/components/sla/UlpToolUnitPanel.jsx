@@ -14,7 +14,7 @@ import {
   uploadToolEvidence,
 } from '../../data/toolInspectionRepository.js'
 import { prepareToolEvidence } from '../../data/toolEvidence.js'
-import { toolIssueStatus } from '../../data/toolIssueWorkflow.js'
+import { toolIssueReadyForK3At, toolIssueStatus } from '../../data/toolIssueWorkflow.js'
 import ToolIssueTimeline from './ToolIssueTimeline.jsx'
 import {
   EvidenceThumbs,
@@ -107,7 +107,7 @@ export default function UlpToolUnitPanel({
   }
 
   const openResolve = (asset) => {
-    if (!canResolveIssue || !asset.open_issue?.ulp_handed_over_at) return
+    if (!canResolveIssue || !toolIssueReadyForK3At(asset.open_issue)) return
     setResolveTarget({
       ...asset.open_issue,
       asset_id: asset.id,
@@ -233,7 +233,7 @@ export default function UlpToolUnitPanel({
                   </td>
                   <td data-label="Aksi">
                     {issue && canResolveIssue && (
-                       <Button variant="primary" size="small" disabled={!issue.ulp_handed_over_at} onClick={() => openResolve(asset)}>Konfirmasi Penerimaan</Button>
+                       <Button variant="primary" size="small" disabled={!toolIssueReadyForK3At(issue)} onClick={() => openResolve(asset)}>Konfirmasi Penerimaan</Button>
                     )}
                     {!underlyingIssue && canInspect && canViewToolIssues && (
                       <Button variant="secondary" size="small" disabled={!asset.id} onClick={() => openInspect(asset)}>
@@ -370,7 +370,7 @@ export default function UlpToolUnitPanel({
               <Input
                 type="datetime-local"
                 value={resolveForm.resolvedAt}
-                min={resolveTarget?.ulp_handed_over_at ? pontianakInputValue(new Date(resolveTarget.ulp_handed_over_at)) : undefined}
+                min={toolIssueReadyForK3At(resolveTarget) ? pontianakInputValue(new Date(toolIssueReadyForK3At(resolveTarget))) : undefined}
                 max={pontianakInputValue()}
                 onChange={(event) => setResolveForm((current) => ({ ...current, resolvedAt: event.target.value }))}
               />
@@ -392,7 +392,8 @@ export default function UlpToolUnitPanel({
             />
           </FormField>
           <Alert tone="info">
-            Konfirmasi ini disimpan setelah Anda menerima alat pengganti dari Koordinator ULP. Setelah
+            Konfirmasi ini disimpan setelah Anda menerima alat pengganti dari Koordinator ULP, baik melalui
+            penyelesaian ULP maupun bantuan Area. Setelah
             dikonfirmasi, laporan kerusakan ditutup dan alat pengganti aktif pada nomor unit yang sama,
             tercatat sudah diperiksa, dan dihitung mulai waktu penerimaan.
           </Alert>

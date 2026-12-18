@@ -28,7 +28,7 @@ import {
   uploadToolEvidence,
 } from '../../data/toolInspectionRepository.js'
 import { prepareToolEvidence } from '../../data/toolEvidence.js'
-import { toolIssueStatus } from '../../data/toolIssueWorkflow.js'
+import { toolIssueReadyForK3At, toolIssueStatus } from '../../data/toolIssueWorkflow.js'
 import ToolIssueTimeline from './ToolIssueTimeline.jsx'
 import {
   EvidenceThumbs,
@@ -262,7 +262,7 @@ function UnitInspectionCard({
             <button
               type="button"
               className="tool-action-btn is-warning"
-              disabled={submitting || !issue.ulp_handed_over_at}
+              disabled={submitting || !toolIssueReadyForK3At(issue)}
               onClick={() => onResolve?.(asset)}
             >
               <Icon name="check-circle" size={12} /> Konfirmasi Penerimaan
@@ -656,7 +656,7 @@ export default function UlpToolInspectionMatrix({
   }
 
   const openResolve = (item, asset) => {
-    if (submitting || !canResolveIssue || !asset.open_issue?.ulp_handed_over_at || future) return
+    if (submitting || !canResolveIssue || !toolIssueReadyForK3At(asset.open_issue) || future) return
     if (!confirmSwitch(asset.id)) return
     const init = {
       resolvedAt: pontianakInputValue(),
@@ -745,7 +745,7 @@ export default function UlpToolInspectionMatrix({
 
   const submitResolution = async (event) => {
     event.preventDefault()
-    if (!editor?.asset?.open_issue?.ulp_handed_over_at) return
+    if (!toolIssueReadyForK3At(editor?.asset?.open_issue)) return
     setFormError('')
     if (!resolveForm.resolvedAt) { setFormError('Tanggal dan waktu penerimaan akhir wajib diisi.'); return }
     if (!resolveForm.note.trim()) { setFormError('Catatan penerimaan akhir wajib diisi.'); return }
@@ -1146,7 +1146,7 @@ export default function UlpToolInspectionMatrix({
                   <Input
                     type="datetime-local"
                     value={resolveForm.resolvedAt}
-                    min={editor.asset.open_issue?.ulp_handed_over_at ? pontianakInputValue(new Date(editor.asset.open_issue.ulp_handed_over_at)) : undefined}
+                    min={toolIssueReadyForK3At(editor.asset.open_issue) ? pontianakInputValue(new Date(toolIssueReadyForK3At(editor.asset.open_issue))) : undefined}
                     max={pontianakInputValue()}
                     onChange={(event) => setResolveForm((current) => ({ ...current, resolvedAt: event.target.value }))}
                   />
@@ -1168,7 +1168,8 @@ export default function UlpToolInspectionMatrix({
                 />
               </FormField>
               <Alert tone="info">
-                Konfirmasi ini disimpan setelah Anda menerima alat pengganti dari Koordinator ULP. Setelah
+                Konfirmasi ini disimpan setelah Anda menerima alat pengganti dari Koordinator ULP, baik melalui
+                penyelesaian ULP maupun bantuan Area. Setelah
                 dikonfirmasi, laporan kerusakan ditutup dan alat pengganti aktif pada nomor unit yang sama,
                 tercatat sudah diperiksa, dan dihitung mulai waktu penerimaan.
               </Alert>

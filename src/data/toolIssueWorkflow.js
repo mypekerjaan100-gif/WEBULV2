@@ -4,13 +4,36 @@ export const TOOL_ISSUE_ACTIONS = {
   VERIFY_DAMAGE: {
     title: 'Verifikasi Kerusakan',
     cardLabel: 'Verifikasi Kerusakan',
-    submit: 'Verifikasi & Teruskan ke Koordinator Area',
+    submit: 'Simpan Verifikasi',
     timeLabel: 'Tanggal & waktu verifikasi',
     noteLabel: 'Hasil verifikasi kerusakan',
     placeholder: 'Tuliskan hasil pemeriksaan yang menunjukkan alat benar-benar rusak.',
-    help: 'Verifikasi hanya dilakukan setelah Koordinator ULP memastikan alat benar-benar rusak. Setelah diverifikasi, laporan diteruskan ke Koordinator Area.',
+    help: 'Verifikasi hanya dilakukan setelah Koordinator ULP memastikan alat benar-benar rusak. Setelah disimpan, pilih apakah penggantian diselesaikan di ULP atau diteruskan ke Koordinator Area.',
     photos: false,
     minField: 'opened_at',
+  },
+  ULP_COMPLETE: {
+    title: 'Selesaikan Penggantian di ULP',
+    cardLabel: 'Selesaikan di ULP',
+    submit: 'Simpan Penyelesaian ULP',
+    timeLabel: 'Tanggal & waktu penyerahan',
+    noteLabel: 'Catatan penggantian dan penyerahan',
+    placeholder: 'Tuliskan sumber alat pengganti, tindakan yang dilakukan, dan nama K3 penerima.',
+    help: 'Pilih ini hanya jika alat pengganti sudah tersedia dan benar-benar diserahkan kepada K3 oleh ULP. Foto bukti wajib. Setelah disimpan, K3 harus mengonfirmasi penerimaan akhir.',
+    photos: true,
+    photoLabel: 'Foto bukti penggantian dan penyerahan kepada K3',
+    minField: 'damage_verified_at',
+  },
+  FORWARD_AREA: {
+    title: 'Teruskan ke Koordinator Area',
+    cardLabel: 'Teruskan ke Area',
+    submit: 'Teruskan ke Area',
+    timeLabel: 'Tanggal & waktu diteruskan',
+    noteLabel: 'Alasan membutuhkan bantuan Area',
+    placeholder: 'Jelaskan kebutuhan alat pengganti atau bantuan dari Koordinator Area.',
+    help: 'Setelah diteruskan, laporan akan tampil pada antrean Koordinator Area dan tidak dapat diselesaikan melalui jalur ULP.',
+    photos: false,
+    minField: 'damage_verified_at',
   },
   AREA_APPROVE: {
     title: 'Setujui Penggantian Alat',
@@ -21,7 +44,7 @@ export const TOOL_ISSUE_ACTIONS = {
     placeholder: 'Tuliskan dasar persetujuan penggantian alat.',
     help: 'Persetujuan dicatat terlebih dahulu. Penyerahan alat pengganti kepada Koordinator ULP dicatat sebagai tahap terpisah setelah alat benar-benar diserahkan.',
     photos: false,
-    minField: 'damage_verified_at',
+    minField: 'routed_to_area_at',
   },
   AREA_HANDOVER: {
     title: 'Catat Penyerahan kepada Koordinator ULP',
@@ -60,34 +83,53 @@ export const TOOL_ISSUE_ACTIONS = {
   },
 }
 
-export function toolIssuesForScope(rows = [], { ulpId = null, vehicleId = null } = {}) {
+export function toolIssuesForScope(rows = [], { ulpId = null, vehicleId = null, mode = null } = {}) {
   return rows.filter((row) => {
     const rowVehicleId = row?.slot_id ?? row?.vehicle_id ?? null
-    return (!ulpId || row?.ulp_id === ulpId)
+    return (mode !== 'area' || row?.workflow_route === 'AREA')
+      && (!ulpId || row?.ulp_id === ulpId)
       && (!vehicleId || String(rowVehicleId) === String(vehicleId))
   })
 }
 
-export function nextToolIssueAction(issue, mode) {
-  if (!issue || issue.status === 'RESOLVED' || issue.status === 'ARCHIVED') return null
+export function availableToolIssueActions(issue, mode) {
+  if (!issue || issue.status === 'RESOLVED' || issue.status === 'ARCHIVED') return []
   if (mode === 'area') {
-    if (!issue.damage_verified_at) return null
-    if (!issue.area_approved_at) return 'AREA_APPROVE'
-    if (!issue.area_handed_over_at) return 'AREA_HANDOVER'
-    return null
+    if (issue.workflow_route !== 'AREA') return []
+    if (!issue.area_approved_at) return ['AREA_APPROVE']
+    if (!issue.area_handed_over_at) return ['AREA_HANDOVER']
+    return []
   }
   if (mode === 'ulp') {
-    if (!issue.damage_verified_at) return 'VERIFY_DAMAGE'
-    if (issue.area_handed_over_at && !issue.ulp_received_at) return 'ULP_RECEIVE'
-    if (issue.ulp_received_at && !issue.ulp_handed_over_at) return 'ULP_HANDOVER'
+    if (!issue.damage_verified_at) return ['VERIFY_DAMAGE']
+    if (!issue.workflow_route) return ['ULP_COMPLETE', 'FORWARD_AREA']
+    if (issue.workflow_route === 'AREA' && issue.area_handed_over_at && !issue.ulp_received_at) return ['ULP_RECEIVE']
+    if (issue.workflow_route === 'AREA' && issue.ulp_received_at && !issue.ulp_handed_over_at) return ['ULP_HANDOVER']
   }
-  return null
+  return []
+}
+
+export function nextToolIssueAction(issue, mode) {
+  return availableToolIssueActions(issue, mode)[0] ?? null
+}
+
+export function toolIssueReadyForK3At(issue) {
+  if (!issue) return null
+  return issue.workflow_route === 'ULP'
+    ? issue.ulp_local_completed_at ?? null
+    : issue.ulp_handed_over_at ?? null
 }
 
 export function toolIssueStatus(issue) {
   if (!issue) return ''
-  if (issue.status === 'RESOLVED' || issue.resolved_at) return 'Selesai · alat pengganti sudah diterima K3'
+  if (issue.status === 'RESOLVED' || issue.resolved_at) {
+    return issue.workflow_route === 'ULP'
+      ? 'Selesai di ULP · alat pengganti sudah diterima K3'
+      : 'Selesai · alat pengganti sudah diterima K3'
+  }
   if (!issue.damage_verified_at) return 'Menunggu verifikasi kerusakan oleh Koordinator ULP'
+  if (!issue.workflow_route) return 'Terverifikasi · pilih selesai di ULP atau teruskan ke Area'
+  if (issue.workflow_route === 'ULP') return 'Penggantian selesai di ULP · menunggu konfirmasi K3'
   if (!issue.area_approved_at) return 'Menunggu persetujuan penggantian oleh Koordinator Area'
   if (!issue.area_handed_over_at) return 'Penggantian disetujui · menunggu penyerahan alat oleh Koordinator Area'
   if (!issue.ulp_received_at) return 'Menunggu Koordinator ULP mengonfirmasi penerimaan alat'
@@ -136,6 +178,30 @@ export function toolIssueTimeline(issue) {
       note: issue.damage_verification_note || '',
       photos: [],
       tone: 'warning',
+    })
+  }
+
+  if (issue.routed_to_area_at) {
+    stages.push({
+      key: 'routed_to_area',
+      title: 'Laporan diteruskan ke Koordinator Area',
+      at: issue.routed_to_area_at,
+      byName: issue.routed_to_area_by_name || 'Koordinator ULP',
+      note: issue.routing_note || '',
+      photos: [],
+      tone: 'warning',
+    })
+  }
+
+  if (issue.ulp_local_completed_at) {
+    stages.push({
+      key: 'ulp_local_completed',
+      title: 'Penggantian diselesaikan ULP dan diserahkan kepada K3',
+      at: issue.ulp_local_completed_at,
+      byName: issue.ulp_local_completed_by_name || 'Koordinator ULP',
+      note: issue.ulp_local_completion_note || '',
+      photos: issue.ulp_local_photo_paths || [],
+      tone: 'success',
     })
   }
 
