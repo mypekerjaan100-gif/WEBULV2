@@ -71,7 +71,7 @@ function buildAttendanceSheet(XLSX, { groups, days, monthLabel, plan }) {
   const rowHeights = []
   const blocks = []
   const dayCount = days.length
-  const metaCount = 6
+  const metaCount = 7
   const gapCount = plan ? 0 : 1
   const replacementCount = plan ? 0 : dayCount
   const totalColumns = metaCount + dayCount + gapCount + replacementCount + 1
@@ -97,7 +97,7 @@ function buildAttendanceSheet(XLSX, { groups, days, monthLabel, plan }) {
 
     const headerTop = rows.length
     const headerRow1 = new Array(totalColumns).fill('')
-    const metaLabels = ['NO', 'Kode Unit', 'NAMA/TANGGAL', 'NIP', 'Kode Unit', 'UNIT']
+    const metaLabels = ['NO', 'Kode Unit', 'NAMA/TANGGAL', 'NIP', 'Kode Unit', 'JABATAN', 'LOKASI PENEMPATAN']
     metaLabels.forEach((label, index) => { headerRow1[index] = label })
     days.forEach((day, index) => { headerRow1[firstDayColumn + index] = day.weekday })
     if (!plan) headerRow1[replacementStart] = 'PENGGANTI HARI SAMA'
@@ -127,6 +127,7 @@ function buildAttendanceSheet(XLSX, { groups, days, monthLabel, plan }) {
       values[3] = row.nip
       values[4] = row.unitCode2
       values[5] = row.unit
+      values[6] = row.workLocation
       const daily = plan ? row.plan : row.attendance
       days.forEach((_, index) => {
         values[firstDayColumn + index] = daily[index] || ''
@@ -153,7 +154,7 @@ function buildAttendanceSheet(XLSX, { groups, days, monthLabel, plan }) {
   })
 
   const cols = []
-  cols.push(6, 15, 27, 16, 18, 20)
+  cols.push(6, 15, 27, 16, 18, 20, 24)
   for (let i = 0; i < dayCount; i++) cols.push(4.6)
   if (!plan) cols.push(2)
   if (!plan) for (let i = 0; i < dayCount; i++) cols.push(4.6)
@@ -172,6 +173,7 @@ function buildAttendanceSheet(XLSX, { groups, days, monthLabel, plan }) {
       ensureCell(XLSX, ws, row, 3).s = { ...baseCellStyle, font: { name: FONT, sz: 9, color: { rgb: '3D5550' } }, alignment: { horizontal: 'left', vertical: 'center' } }
       ensureCell(XLSX, ws, row, 4).s = { ...baseCellStyle, font: { name: FONT, sz: 9, color: { rgb: '4B635D' } }, alignment: { horizontal: 'left', vertical: 'center' } }
       ensureCell(XLSX, ws, row, 5).s = { ...baseCellStyle, font: { name: FONT, sz: 9, color: { rgb: '3D5550' } }, alignment: { horizontal: 'left', vertical: 'center' } }
+      ensureCell(XLSX, ws, row, 6).s = { ...baseCellStyle, font: { name: FONT, sz: 9, bold: true, color: { rgb: '0B5A47' } }, alignment: { horizontal: 'left', vertical: 'center' } }
       const workCell = ensureCell(XLSX, ws, row, block.workColumn)
       workCell.s = { ...baseCellStyle, font: { name: FONT, sz: 10, bold: true, color: { rgb: '0B5A47' } }, fill: { patternType: 'solid', fgColor: { rgb: 'EEF9F5' } } }
       for (let column = block.firstDayColumn; column < block.firstDayColumn + dayCount; column++) {

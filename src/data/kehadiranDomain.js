@@ -93,6 +93,13 @@ export function formatExcelDate(value) {
   return `${match[3]}/${match[2]}/${match[1]}`
 }
 
+export function formatWorkLocation(name, type) {
+  const location = String(name ?? '').trim()
+  if (!location) return 'Belum ditetapkan'
+  if (type === 'KANTOR_JAGA' && !/^KJ(?:\s|$)/i.test(location)) return `KJ ${location}`
+  return location
+}
+
 // Tabel "Jam Lembur" pada Form KHK memetakan jam KJK ke jam dibayar.
 // Semua pasangan pada file contoh mengikuti pola h × 2 − 0,5 untuk h > 0 (0 → 0).
 export function overtimePaidHours(kjkHours) {
@@ -231,6 +238,7 @@ export function buildKehadiranGroupsFromPayload(payload = {}) {
         unitCode: group.unit_code ?? '',
         unitCode2: group.unit_code2 ?? '',
         unit: employee.position_name || employee.unit_name || group.unit_name || '',
+        workLocation: formatWorkLocation(employee.work_location_name, employee.work_location_type),
         plan,
         overrides,
         attendance,
@@ -310,6 +318,7 @@ export function filterGroupRows(group, query = '') {
     row.name.toLowerCase().includes(needle)
     || row.nip.toLowerCase().includes(needle)
     || row.unit.toLowerCase().includes(needle)
+    || row.workLocation.toLowerCase().includes(needle)
     || row.unitCode.toLowerCase().includes(needle)
   ))
 }

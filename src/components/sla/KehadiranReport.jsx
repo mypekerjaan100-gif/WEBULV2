@@ -90,7 +90,7 @@ function openEditorFromEvent(event, onOpen, payload) {
 const AttendanceGroupTable = memo(function AttendanceGroupTable({ group, mode, days, monthLabel, editable, query, onOpenEditor }) {
   const isPlan = mode === 'plan'
   const rows = filterGroupRows(group, query)
-  const metaCols = 6
+  const metaCols = 7
   const gapCols = isPlan ? 0 : 1
   const replacementCols = isPlan ? 0 : days.length
   const totalCols = metaCols + days.length + gapCols + replacementCols + 1
@@ -143,6 +143,7 @@ const AttendanceGroupTable = memo(function AttendanceGroupTable({ group, mode, d
         <col style={{ width: 114 }} />
         <col style={{ width: 130 }} />
         <col style={{ width: 148 }} />
+        <col style={{ width: 164 }} />
         {days.map((day) => <col key={`d-${day.day}`} style={{ width: 36 }} />)}
         {!isPlan && <col style={{ width: 12 }} />}
         {!isPlan && days.map((day) => <col key={`r-${day.day}`} style={{ width: 36 }} />)}
@@ -161,7 +162,8 @@ const AttendanceGroupTable = memo(function AttendanceGroupTable({ group, mode, d
           <th rowSpan={2} className="kh-stick kh-stick-3">NAMA/TANGGAL</th>
           <th rowSpan={2}>NIP</th>
           <th rowSpan={2}>Kode Unit</th>
-          <th rowSpan={2}>UNIT</th>
+          <th rowSpan={2}>JABATAN</th>
+          <th rowSpan={2}>LOKASI PENEMPATAN</th>
           {days.map((day) => <th key={`head-w-${day.day}`}>{day.weekday}</th>)}
           {!isPlan && <th rowSpan={2} className="kh-col-gap" aria-hidden="true" />}
           {!isPlan && <th colSpan={days.length} className="kh-head-replacement">PENGGANTI HARI SAMA</th>}
@@ -186,6 +188,7 @@ const AttendanceGroupTable = memo(function AttendanceGroupTable({ group, mode, d
               <td className="kh-nip">{row.nip}</td>
               <td className="kh-unit-code-2">{row.unitCode2}</td>
               <td className="kh-unit">{row.unit}</td>
+              <td className="kh-work-location">{row.workLocation}</td>
               {days.map((day, index) => renderCodeCell(row, kind, index, day, daily[index] || ''))}
               {!isPlan && <td className="kh-col-gap" aria-hidden="true" />}
               {!isPlan && days.map((day, index) => renderCodeCell(row, 'replacements', index, day, row.replacements[index] || '', true))}

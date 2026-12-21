@@ -35,8 +35,8 @@ const buildInitialState = () => {
         unit_code2: 'UNIT_UP3_SINGKAWANG',
         can_manage: true,
         employees: [
-          { employee_id: 'emp-a', name: 'Petugas Satu', nip: 'NIP-001', position_name: 'Operator BS', unit_name: 'UP3 Singkawang', shift_hours: 8 },
-          { employee_id: 'emp-b', name: 'Petugas Dua', nip: 'NIP-002', position_name: 'Operator BS', unit_name: 'UP3 Singkawang', shift_hours: 8 },
+          { employee_id: 'emp-a', name: 'Petugas Satu', nip: 'NIP-001', position_name: 'Operator BS', unit_name: 'UP3 Singkawang', work_location_name: 'Base Station Singkawang', work_location_type: 'UNIT_OFFICE', shift_hours: 8 },
+          { employee_id: 'emp-b', name: 'Petugas Dua', nip: 'NIP-002', position_name: 'Operator BS', unit_name: 'UP3 Singkawang', work_location_name: 'Base Station Singkawang', work_location_type: 'UNIT_OFFICE', shift_hours: 8 },
         ],
         schedule: { exists: true, status: 'PUBLISHED', revision: 2, published_at: '2026-11-01T08:00:00Z', cells: { 'emp-a': planA, 'emp-b': planB } },
         attendance: { exists: false, status: 'DRAFT', revision: 0, finalized_at: null, needs_review: false, primary: {}, replacements: {} },
@@ -54,7 +54,7 @@ const buildInitialState = () => {
         unit_code2: 'UNIT_BENGKAYANG',
         can_manage: true,
         employees: [
-          { employee_id: 'emp-c', name: 'Petugas Tiga', nip: 'NIP-003', position_name: 'Petugas Pelayanan Teknik', unit_name: 'ULP Bengkayang', shift_hours: 8 },
+          { employee_id: 'emp-c', name: 'Petugas Tiga', nip: 'NIP-003', position_name: 'Petugas Pelayanan Teknik', unit_name: 'ULP Bengkayang', work_location_name: 'LEDO', work_location_type: 'KANTOR_JAGA', shift_hours: 8 },
         ],
         schedule: { exists: true, status: 'DRAFT', revision: 1, published_at: null, cells: { 'emp-c': { 1: 'L', 2: 'P', 3: 'P', 4: 'L', 5: 'L' } } },
         attendance: { exists: false, status: 'DRAFT', revision: 0, finalized_at: null, needs_review: false, primary: {}, replacements: {} },
@@ -72,7 +72,7 @@ const buildInitialState = () => {
         unit_code2: 'UNIT_PEMANGKAT',
         can_manage: true,
         employees: [
-          { employee_id: 'emp-d', name: 'Petugas Empat', nip: 'NIP-004', position_name: 'Petugas Pelayanan Teknik', unit_name: 'ULP Pemangkat', shift_hours: 8 },
+          { employee_id: 'emp-d', name: 'Petugas Empat', nip: 'NIP-004', position_name: 'Petugas Pelayanan Teknik', unit_name: 'ULP Pemangkat', work_location_name: 'SELAKAU', work_location_type: 'KANTOR_JAGA', shift_hours: 8 },
         ],
         schedule: { exists: false, status: 'DRAFT', revision: 0, published_at: null, cells: {} },
         attendance: { exists: false, status: 'DRAFT', revision: 0, finalized_at: null, needs_review: false, primary: {}, replacements: {} },
@@ -444,6 +444,7 @@ try {
   await page.getByRole('tab', { name: 'Jadwal' }).click()
   await page.locator('.kh-plan-table').waitFor()
   await assertFullTable('Jadwal')
+  assert.match(await page.locator('.kh-plan-table thead').innerText(), /LOKASI PENEMPATAN/)
   const planCell = cellLocator('emp-a', 'plan', 3)
   await planCell.scrollIntoViewIfNeeded()
   assert.equal((await planCell.innerText()).trim(), 'P')
@@ -554,11 +555,13 @@ try {
   const jadwalExport = await downloadExport('JADWAL PIKET')
   assert.match(jadwalExport.filename, /^Jadwal-Piket-NOVEMBER-2026\.xlsx$/)
   assert.match(jadwalExport.csv, /JADWAL PIKET OPERATOR BASE STATION UP3 SINGKAWANG/)
+  assert.match(jadwalExport.csv, /LOKASI PENEMPATAN/)
 
   // 9. Admin ULP: hanya unit sendiri, terbitkan jadwal lalu isi absensi.
   await mount({ accessRole: 'admin-ulp', ownUnitId: 'ulp-4' }, { reset: true })
   assert.equal(await page.locator('.kh-attendance-table').count(), 1)
   assert.match(await page.locator('.kh-attendance-table .kh-title-row').innerText(), /ULP BENGKAYANG/i)
+  assert.equal((await page.locator('.kh-attendance-table .kh-work-location').innerText()).trim(), 'KJ LEDO')
   assert.equal(await page.getByLabel('Pilih kelompok').isDisabled(), true)
   assert.deepEqual(await page.getByLabel('Pilih kelompok').locator('option').allInnerTexts(), ['ULP Bengkayang'])
   assert.match(await page.getByText('Jadwal belum terbit').innerText(), /Jadwal belum terbit/)

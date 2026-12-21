@@ -7,6 +7,7 @@ import {
   filterGroupRows,
   filterKhkRows,
   formatMonthLabel,
+  formatWorkLocation,
   monthDayHeaders,
   overtimePaidHours,
   summarizeKhkRows,
@@ -20,6 +21,10 @@ assert.equal(days[0].day, 1)
 assert.equal(days[0].weekday, 'MGU')
 assert.equal(days[29].weekday, 'SEN')
 assert.equal(formatMonthLabel('2026-11'), 'November 2026')
+assert.equal(formatWorkLocation('SEJANGKUNG', 'KANTOR_JAGA'), 'KJ SEJANGKUNG')
+assert.equal(formatWorkLocation('KJ Sejangkung', 'KANTOR_JAGA'), 'KJ Sejangkung')
+assert.equal(formatWorkLocation('ULP Sambas', 'UNIT_OFFICE'), 'ULP Sambas')
+assert.equal(formatWorkLocation(null, null), 'Belum ditetapkan')
 
 assert.deepEqual(
   [0, 4, 8, 16, 24, 28, 32, 40, 64].map(overtimePaidHours),
@@ -98,6 +103,8 @@ const payload = {
       nip: 'NIP-001',
       position_name: 'Operator BS',
       unit_name: 'UP3 Singkawang',
+      work_location_name: 'Base Station Singkawang',
+      work_location_type: 'UNIT_OFFICE',
       shift_hours: 8,
     }],
     schedule: { exists: true, status: 'PUBLISHED', revision: 4, cells: scheduleCells },
@@ -118,6 +125,7 @@ assert.equal(mapped.groups[0].rows[0].attendance[0], 'M')
 assert.equal(mapped.groups[0].rows[0].attendance[1], 'Sakit', 'override absensi menggantikan jadwal')
 assert.equal(mapped.groups[0].rows[0].overrides[1], 'Sakit')
 assert.equal(mapped.groups[0].rows[0].replacements[2], 'PGC')
+assert.equal(mapped.groups[0].rows[0].workLocation, 'Base Station Singkawang')
 const khkRows = computeGroupKhkRows(mapped.groups[0])
 assert.equal(khkRows.length, 1)
 assert.equal(khkRows[0].result.attDays, 5, 'M,S,S,M,M = 5 hari kerja (Sakit dan PGC pengganti tidak dihitung sebagai hari utama)')
@@ -142,6 +150,7 @@ assert.equal(canEditGroup(ulp, 'super'), true)
 // Filter pencarian.
 assert.ok(filterGroupRows(mapped.groups[0], 'contoh').some((row) => row.name === 'Petugas Contoh'))
 assert.ok(filterGroupRows(mapped.groups[0], 'NIP-001').some((row) => row.name === 'Petugas Contoh'))
+assert.ok(filterGroupRows(mapped.groups[0], 'base station').some((row) => row.name === 'Petugas Contoh'))
 assert.equal(filterGroupRows(mapped.groups[0], 'tidak-ada').length, 0)
 assert.ok(filterKhkRows(khkRows, 'contoh').length === 1)
 

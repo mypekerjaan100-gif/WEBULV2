@@ -847,6 +847,12 @@
   text-align: left;
 }
 
+.kh-grid-table .kh-work-location {
+  color: var(--tone-success-text);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
 .kh-grid-table .kh-username {
   color: #365650;
   font-size: 9.5px;
