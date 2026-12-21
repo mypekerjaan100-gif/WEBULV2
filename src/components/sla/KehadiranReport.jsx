@@ -554,7 +554,7 @@ function ScheduleLocationPicker({ editor, busy, onChoose, onClose }) {
           <span>{editor.name}</span>
         </div>
         <button type="button" aria-label="Tutup pilihan lokasi" onClick={onClose}>
-          <Icon name="x" size={16} />
+          <Icon name="close" size={16} />
         </button>
       </div>
       <div className="kh-location-picker-search">
