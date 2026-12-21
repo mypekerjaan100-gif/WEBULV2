@@ -92,3 +92,21 @@ export const setKehadiranShiftHours = ({ contractId, up3Id, month, groupKey, emp
   p_employee_id: employeeId,
   p_shift_hours: shiftHours,
 })
+
+export const setKehadiranScheduleLocation = ({
+  contractId,
+  up3Id,
+  month,
+  groupKey,
+  employeeId,
+  locationId,
+  expectedRevision,
+}) => rpc('kehadiran_set_schedule_location', {
+  p_contract_id: contractId,
+  p_up3_id: up3Id,
+  p_month: `${month}-01`,
+  p_group_key: groupKey,
+  p_employee_id: employeeId,
+  p_location_id: locationId || null,
+  p_expected_revision: expectedRevision,
+})

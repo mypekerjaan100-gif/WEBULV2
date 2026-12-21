@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import Icon from '../Icon.jsx'
 import { Button, ConfirmationDialog, Modal } from '../ui/Primitives.jsx'
@@ -17,6 +17,7 @@ import {
   formatKehadiranDecimal,
   formatKehadiranNumber,
   formatMonthLabel,
+  formatWorkLocation,
   monthDayHeaders,
   summarizeKhkRows,
   visibleGroupsForAccess,
@@ -29,6 +30,7 @@ import {
   publishKehadiranSchedule,
   reopenKehadiranAttendance,
   saveKehadiranCell,
+  setKehadiranScheduleLocation,
   setKehadiranShiftHours,
   setKehadiranStdDays,
 } from '../../data/kehadiranRepository.js'
@@ -87,7 +89,9 @@ function openEditorFromEvent(event, onOpen, payload) {
   })
 }
 
-const AttendanceGroupTable = memo(function AttendanceGroupTable({ group, mode, days, monthLabel, editable, query, onOpenEditor }) {
+const AttendanceGroupTable = memo(function AttendanceGroupTable({
+  group, mode, days, monthLabel, editable, query, onOpenEditor, onOpenLocationEditor,
+}) {
   const isPlan = mode === 'plan'
   const rows = filterGroupRows(group, query)
   const metaCols = 7
@@ -134,6 +138,18 @@ const AttendanceGroupTable = memo(function AttendanceGroupTable({ group, mode, d
       {code}
     </td>
   )
+  const openLocationEditor = (event, row) => {
+    if (!isPlan || !editable) return
+    openEditorFromEvent(event, onOpenLocationEditor, {
+      groupId: group.id,
+      rowId: row.id,
+      name: row.name,
+      currentLocationId: row.workLocationSource === 'OVERRIDE' ? row.workLocationId : null,
+      currentLabel: row.workLocation,
+      masterLabel: row.masterWorkLocation,
+      options: group.locationOptions,
+    })
+  }
   return (
     <table className={`kh-grid-table kh-attendance-table${isPlan ? ' kh-plan-table' : ''}`}>
       <colgroup>
@@ -188,7 +204,21 @@ const AttendanceGroupTable = memo(function AttendanceGroupTable({ group, mode, d
               <td className="kh-nip">{row.nip}</td>
               <td className="kh-unit-code-2">{row.unitCode2}</td>
               <td className="kh-unit">{row.unit}</td>
-              <td className="kh-work-location">{row.workLocation}</td>
+              <td className="kh-work-location">
+                {isPlan && editable ? (
+                  <button
+                    type="button"
+                    className="kh-location-trigger"
+                    aria-label={`Ubah lokasi penempatan ${row.name}`}
+                    aria-haspopup="listbox"
+                    onClick={(event) => openLocationEditor(event, row)}
+                  >
+                    <span>{row.workLocation}</span>
+                    {row.workLocationSource === 'OVERRIDE' && <small>Jadwal</small>}
+                    <Icon name="chevron-down" size={13} />
+                  </button>
+                ) : row.workLocation}
+              </td>
               {days.map((day, index) => renderCodeCell(row, kind, index, day, daily[index] || ''))}
               {!isPlan && <td className="kh-col-gap" aria-hidden="true" />}
               {!isPlan && days.map((day, index) => renderCodeCell(row, 'replacements', index, day, row.replacements[index] || '', true))}
@@ -452,6 +482,128 @@ function CellEditor({ editor, days, monthLabel, onChoose, onClose }) {
   )
 }
 
+function ScheduleLocationPicker({ editor, busy, onChoose, onClose }) {
+  const [query, setQuery] = useState('')
+  const [activeIndex, setActiveIndex] = useState(0)
+  const panelId = useId()
+  const panelRef = useRef(null)
+  const searchRef = useRef(null)
+  const options = useMemo(() => [{
+    value: '',
+    label: 'Ikuti Master Pegawai',
+    description: editor.masterLabel || 'Belum ditetapkan',
+  }, ...(editor.options ?? [])], [editor.masterLabel, editor.options])
+  const filtered = useMemo(() => {
+    const needle = query.trim().toLowerCase()
+    if (!needle) return options
+    return options.filter((option) => `${option.label} ${option.description || ''}`.toLowerCase().includes(needle))
+  }, [options, query])
+
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => searchRef.current?.focus())
+    const onPointerDown = (event) => {
+      if (!panelRef.current?.contains(event.target)) onClose()
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    return () => {
+      window.cancelAnimationFrame(frame)
+      document.removeEventListener('pointerdown', onPointerDown)
+    }
+  }, [onClose])
+
+  useEffect(() => setActiveIndex(0), [query])
+
+  const width = Math.min(360, window.innerWidth - 16)
+  const estimatedHeight = 340
+  const left = Math.max(8, Math.min(editor.anchor.left, window.innerWidth - width - 8))
+  const below = editor.anchor.bottom + 8
+  const top = below + estimatedHeight <= window.innerHeight
+    ? below
+    : Math.max(8, editor.anchor.top - estimatedHeight - 8)
+  const choose = (option) => {
+    if (!option || busy) return
+    onChoose(option.value)
+  }
+  const handleKeyDown = (event) => {
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      onClose()
+    } else if (event.key === 'ArrowDown') {
+      event.preventDefault()
+      setActiveIndex((current) => Math.min(filtered.length - 1, current + 1))
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault()
+      setActiveIndex((current) => Math.max(0, current - 1))
+    } else if (event.key === 'Enter') {
+      event.preventDefault()
+      choose(filtered[activeIndex])
+    }
+  }
+
+  return createPortal(
+    <div
+      ref={panelRef}
+      className="kh-location-picker"
+      style={{ left, top, width }}
+      role="dialog"
+      aria-label={`Pilih lokasi penempatan ${editor.name}`}
+    >
+      <div className="kh-location-picker-head">
+        <div>
+          <strong>Lokasi penempatan</strong>
+          <span>{editor.name}</span>
+        </div>
+        <button type="button" aria-label="Tutup pilihan lokasi" onClick={onClose}>
+          <Icon name="x" size={16} />
+        </button>
+      </div>
+      <div className="kh-location-picker-search">
+        <Icon name="search" size={15} />
+        <input
+          ref={searchRef}
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          onKeyDown={handleKeyDown}
+          placeholder="Cari kantor ULP atau KJ..."
+          aria-label="Cari lokasi penempatan"
+          role="combobox"
+          aria-expanded="true"
+          aria-controls={panelId}
+          aria-activedescendant={filtered[activeIndex] ? `${panelId}-${activeIndex}` : undefined}
+          autoComplete="off"
+        />
+      </div>
+      <div id={panelId} className="kh-location-picker-options" role="listbox" aria-label="Daftar lokasi penempatan">
+        {!filtered.length ? <p>Tidak ada lokasi yang cocok.</p> : filtered.map((option, index) => {
+          const selected = option.value
+            ? editor.currentLocationId === option.value
+            : !editor.currentLocationId
+          return (
+            <button
+              key={option.value || '__master__'}
+              id={`${panelId}-${index}`}
+              type="button"
+              role="option"
+              aria-selected={selected}
+              className={`${index === activeIndex ? 'is-active' : ''}${selected ? ' is-selected' : ''}`}
+              disabled={busy}
+              onMouseEnter={() => setActiveIndex(index)}
+              onClick={() => choose(option)}
+            >
+              <span>
+                <strong>{option.label}</strong>
+                <small>{option.description}</small>
+              </span>
+              {selected && <Icon name="check" size={15} />}
+            </button>
+          )
+        })}
+      </div>
+    </div>,
+    document.body,
+  )
+}
+
 export default function KehadiranReport({
   accessRole = 'super',
   ownUnitId = null,
@@ -477,6 +629,7 @@ export default function KehadiranReport({
   const [groupFilter, setGroupFilter] = useState('all')
   const [query, setQuery] = useState('')
   const [editor, setEditor] = useState(null)
+  const [locationEditor, setLocationEditor] = useState(null)
   const [notice, setNotice] = useState(null)
   const [finalizeTarget, setFinalizeTarget] = useState(null)
   const [reopenTarget, setReopenTarget] = useState(null)
@@ -502,6 +655,7 @@ export default function KehadiranReport({
     setLoadStatus('loading')
     setLoadError('')
     setEditor(null)
+    setLocationEditor(null)
     getKehadiranMonth({ contractId, up3Id, month })
       .then((payload) => {
         if (cancelled) return
@@ -566,6 +720,8 @@ export default function KehadiranReport({
 
   const openEditor = useCallback((payload) => setEditor(payload), [])
   const closeEditor = useCallback(() => setEditor(null), [])
+  const openLocationEditor = useCallback((payload) => setLocationEditor(payload), [])
+  const closeLocationEditor = useCallback(() => setLocationEditor(null), [])
 
   const patchGroup = useCallback((groupId, updater) => {
     setGroups((current) => current.map((group) => (group.id === groupId ? updater(group) : group)))
@@ -676,6 +832,62 @@ export default function KehadiranReport({
       }
     } catch (error) {
       setNotice({ tone: 'error', message: error?.message || 'Perubahan belum dapat disimpan.' })
+      if (error?.code === '40001') setReloadToken((value) => value + 1)
+    } finally {
+      savingRef.current = false
+      setSaving(false)
+    }
+  }
+
+  const handleLocationChoose = async (locationId) => {
+    if (!locationEditor || savingRef.current) return
+    const currentEditor = locationEditor
+    const group = groups.find((item) => item.id === currentEditor.groupId)
+    const row = group?.rows.find((item) => item.id === currentEditor.rowId)
+    if (!group || !row) {
+      setLocationEditor(null)
+      return
+    }
+    const editableBase = group.canManageServer !== false
+      && canEditGroup(group, accessRole, ownUnitId, previewActive)
+      && group.attendanceStatus !== 'FINAL'
+    if (!editableBase) {
+      setLocationEditor(null)
+      return
+    }
+    setLocationEditor(null)
+    setSaving(true)
+    savingRef.current = true
+    try {
+      const response = await setKehadiranScheduleLocation({
+        contractId,
+        up3Id,
+        month,
+        groupKey: group.id,
+        employeeId: row.id,
+        locationId: locationId || null,
+        expectedRevision: row.workLocationRevision,
+      })
+      patchGroup(group.id, (current) => ({
+        ...current,
+        attendanceRevision: Number(response.attendance_revision ?? current.attendanceRevision),
+        attendanceNeedsReview: current.attendanceNeedsReview || response.needs_review === true,
+        rows: current.rows.map((item) => (item.id === row.id ? {
+          ...item,
+          workLocationId: response.location_id ?? null,
+          workLocation: formatWorkLocation(response.location_name, response.location_type),
+          workLocationSource: response.location_source ?? 'MASTER',
+          workLocationRevision: Number(response.revision ?? 0),
+        } : item)),
+      }))
+      setNotice({
+        tone: response.needs_review ? 'warning' : 'success',
+        message: response.needs_review
+          ? 'Lokasi jadwal diperbarui. Absensi kelompok ini perlu diperiksa kembali.'
+          : `Lokasi penempatan ${row.name} berhasil diperbarui.`,
+      })
+    } catch (error) {
+      setNotice({ tone: 'error', message: error?.message || 'Lokasi penempatan belum dapat disimpan.' })
       if (error?.code === '40001') setReloadToken((value) => value + 1)
     } finally {
       savingRef.current = false
@@ -1116,8 +1328,9 @@ export default function KehadiranReport({
                   days={days}
                   monthLabel={monthLabel}
                   editable={editable}
-                  query={query}
-                  onOpenEditor={openEditor}
+                   query={query}
+                   onOpenEditor={openEditor}
+                   onOpenLocationEditor={openLocationEditor}
                 />
               </div>
             )
@@ -1158,6 +1371,14 @@ export default function KehadiranReport({
           monthLabel={monthLabel}
           onChoose={handleChoose}
           onClose={closeEditor}
+        />
+      )}
+      {locationEditor && (
+        <ScheduleLocationPicker
+          editor={locationEditor}
+          busy={saving}
+          onChoose={handleLocationChoose}
+          onClose={closeLocationEditor}
         />
       )}
 

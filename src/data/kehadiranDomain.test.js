@@ -97,6 +97,10 @@ const payload = {
     unit_code: 'UP3_SINGKAWANG',
     unit_code2: 'UNIT_UP3_SINGKAWANG',
     can_manage: true,
+    location_options: [
+      { location_id: 'loc-up3', location_name: 'UP3 Singkawang', location_type: 'UNIT_OFFICE' },
+      { location_id: 'loc-bs', location_name: 'Base Station Singkawang', location_type: 'UNIT_OFFICE' },
+    ],
     employees: [{
       employee_id: 'emp-a',
       name: 'Petugas Contoh',
@@ -105,6 +109,11 @@ const payload = {
       unit_name: 'UP3 Singkawang',
       work_location_name: 'Base Station Singkawang',
       work_location_type: 'UNIT_OFFICE',
+      work_location_id: 'loc-bs',
+      work_location_source: 'OVERRIDE',
+      work_location_revision: 2,
+      master_work_location_name: 'UP3 Singkawang',
+      master_work_location_type: 'UNIT_OFFICE',
       shift_hours: 8,
     }],
     schedule: { exists: true, status: 'PUBLISHED', revision: 4, cells: scheduleCells },
@@ -126,6 +135,11 @@ assert.equal(mapped.groups[0].rows[0].attendance[1], 'Sakit', 'override absensi 
 assert.equal(mapped.groups[0].rows[0].overrides[1], 'Sakit')
 assert.equal(mapped.groups[0].rows[0].replacements[2], 'PGC')
 assert.equal(mapped.groups[0].rows[0].workLocation, 'Base Station Singkawang')
+assert.equal(mapped.groups[0].rows[0].workLocationId, 'loc-bs')
+assert.equal(mapped.groups[0].rows[0].workLocationSource, 'OVERRIDE')
+assert.equal(mapped.groups[0].rows[0].workLocationRevision, 2)
+assert.equal(mapped.groups[0].rows[0].masterWorkLocation, 'UP3 Singkawang')
+assert.deepEqual(mapped.groups[0].locationOptions.map((option) => option.label), ['UP3 Singkawang', 'Base Station Singkawang'])
 const khkRows = computeGroupKhkRows(mapped.groups[0])
 assert.equal(khkRows.length, 1)
 assert.equal(khkRows[0].result.attDays, 5, 'M,S,S,M,M = 5 hari kerja (Sakit dan PGC pengganti tidak dihitung sebagai hari utama)')

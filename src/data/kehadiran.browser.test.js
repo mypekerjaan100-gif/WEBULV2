@@ -34,9 +34,10 @@ const buildInitialState = () => {
         unit_code: 'UP3_SINGKAWANG',
         unit_code2: 'UNIT_UP3_SINGKAWANG',
         can_manage: true,
+        location_options: [{ location_id: 'loc-bs', location_name: 'Base Station Singkawang', location_type: 'UNIT_OFFICE' }],
         employees: [
-          { employee_id: 'emp-a', name: 'Petugas Satu', nip: 'NIP-001', position_name: 'Operator BS', unit_name: 'UP3 Singkawang', work_location_name: 'Base Station Singkawang', work_location_type: 'UNIT_OFFICE', shift_hours: 8 },
-          { employee_id: 'emp-b', name: 'Petugas Dua', nip: 'NIP-002', position_name: 'Operator BS', unit_name: 'UP3 Singkawang', work_location_name: 'Base Station Singkawang', work_location_type: 'UNIT_OFFICE', shift_hours: 8 },
+          { employee_id: 'emp-a', name: 'Petugas Satu', nip: 'NIP-001', position_name: 'Operator BS', unit_name: 'UP3 Singkawang', work_location_id: 'loc-bs', work_location_name: 'Base Station Singkawang', work_location_type: 'UNIT_OFFICE', work_location_source: 'MASTER', work_location_revision: 0, master_work_location_name: 'Base Station Singkawang', master_work_location_type: 'UNIT_OFFICE', shift_hours: 8 },
+          { employee_id: 'emp-b', name: 'Petugas Dua', nip: 'NIP-002', position_name: 'Operator BS', unit_name: 'UP3 Singkawang', work_location_id: 'loc-bs', work_location_name: 'Base Station Singkawang', work_location_type: 'UNIT_OFFICE', work_location_source: 'MASTER', work_location_revision: 0, master_work_location_name: 'Base Station Singkawang', master_work_location_type: 'UNIT_OFFICE', shift_hours: 8 },
         ],
         schedule: { exists: true, status: 'PUBLISHED', revision: 2, published_at: '2026-11-01T08:00:00Z', cells: { 'emp-a': planA, 'emp-b': planB } },
         attendance: { exists: false, status: 'DRAFT', revision: 0, finalized_at: null, needs_review: false, primary: {}, replacements: {} },
@@ -53,8 +54,13 @@ const buildInitialState = () => {
         unit_code: 'BENGKAYANG',
         unit_code2: 'UNIT_BENGKAYANG',
         can_manage: true,
+        location_options: [
+          { location_id: 'loc-bengkayang', location_name: 'ULP Bengkayang', location_type: 'UNIT_OFFICE' },
+          { location_id: 'loc-ledo', location_name: 'LEDO', location_type: 'KANTOR_JAGA' },
+          { location_id: 'loc-cempaka', location_name: 'CEMPAKA PUTIH', location_type: 'KANTOR_JAGA' },
+        ],
         employees: [
-          { employee_id: 'emp-c', name: 'Petugas Tiga', nip: 'NIP-003', position_name: 'Petugas Pelayanan Teknik', unit_name: 'ULP Bengkayang', work_location_name: 'LEDO', work_location_type: 'KANTOR_JAGA', shift_hours: 8 },
+          { employee_id: 'emp-c', name: 'Petugas Tiga', nip: 'NIP-003', position_name: 'Petugas Pelayanan Teknik', unit_name: 'ULP Bengkayang', work_location_id: 'loc-ledo', work_location_name: 'LEDO', work_location_type: 'KANTOR_JAGA', work_location_source: 'MASTER', work_location_revision: 0, master_work_location_name: 'LEDO', master_work_location_type: 'KANTOR_JAGA', shift_hours: 8 },
         ],
         schedule: { exists: true, status: 'DRAFT', revision: 1, published_at: null, cells: { 'emp-c': { 1: 'L', 2: 'P', 3: 'P', 4: 'L', 5: 'L' } } },
         attendance: { exists: false, status: 'DRAFT', revision: 0, finalized_at: null, needs_review: false, primary: {}, replacements: {} },
@@ -71,8 +77,12 @@ const buildInitialState = () => {
         unit_code: 'PEMANGKAT',
         unit_code2: 'UNIT_PEMANGKAT',
         can_manage: true,
+        location_options: [
+          { location_id: 'loc-pemangkat', location_name: 'ULP Pemangkat', location_type: 'UNIT_OFFICE' },
+          { location_id: 'loc-selakau', location_name: 'SELAKAU', location_type: 'KANTOR_JAGA' },
+        ],
         employees: [
-          { employee_id: 'emp-d', name: 'Petugas Empat', nip: 'NIP-004', position_name: 'Petugas Pelayanan Teknik', unit_name: 'ULP Pemangkat', work_location_name: 'SELAKAU', work_location_type: 'KANTOR_JAGA', shift_hours: 8 },
+          { employee_id: 'emp-d', name: 'Petugas Empat', nip: 'NIP-004', position_name: 'Petugas Pelayanan Teknik', unit_name: 'ULP Pemangkat', work_location_id: 'loc-selakau', work_location_name: 'SELAKAU', work_location_type: 'KANTOR_JAGA', work_location_source: 'MASTER', work_location_revision: 0, master_work_location_name: 'SELAKAU', master_work_location_type: 'KANTOR_JAGA', shift_hours: 8 },
         ],
         schedule: { exists: false, status: 'DRAFT', revision: 0, published_at: null, cells: {} },
         attendance: { exists: false, status: 'DRAFT', revision: 0, finalized_at: null, needs_review: false, primary: {}, replacements: {} },
@@ -231,6 +241,38 @@ export const setKehadiranShiftHours = async (args) => {
   employee.shift_hours = args.shiftHours
   syncState()
   return { shift_hours: args.shiftHours }
+}
+
+export const setKehadiranScheduleLocation = async (args) => {
+  pushCall('setKehadiranScheduleLocation', args)
+  const group = findGroup(args.groupKey)
+  const employee = group?.employees.find((item) => item.employee_id === args.employeeId)
+  if (!employee) throw new Error('Pegawai tidak termasuk kelompok pada periode ini')
+  if (args.expectedRevision !== (employee.work_location_revision || 0)) {
+    throw conflict('Lokasi jadwal berubah di sesi lain. Muat ulang data terbaru.')
+  }
+  const location = args.locationId
+    ? group.location_options.find((item) => item.location_id === args.locationId)
+    : {
+        location_id: employee.work_location_id,
+        location_name: employee.master_work_location_name,
+        location_type: employee.master_work_location_type,
+      }
+  if (!location) throw new Error('Lokasi tidak tersedia untuk kelompok ini')
+  employee.work_location_id = location.location_id
+  employee.work_location_name = location.location_name
+  employee.work_location_type = location.location_type
+  employee.work_location_source = args.locationId ? 'OVERRIDE' : 'MASTER'
+  employee.work_location_revision = args.locationId ? (employee.work_location_revision || 0) + 1 : 0
+  syncState()
+  return {
+    location_id: employee.work_location_id,
+    location_name: employee.work_location_name,
+    location_type: employee.work_location_type,
+    location_source: employee.work_location_source,
+    revision: employee.work_location_revision,
+    needs_review: false,
+  }
 }
 `
 
@@ -571,6 +613,17 @@ try {
   assert.equal(await page.getByRole('dialog').count(), 0)
   await page.getByRole('tab', { name: 'Jadwal' }).click()
   await page.locator('.kh-plan-table').waitFor()
+  await page.getByRole('button', { name: 'Ubah lokasi penempatan Petugas Tiga' }).click()
+  const locationDialog = page.getByRole('dialog', { name: 'Pilih lokasi penempatan Petugas Tiga' })
+  await locationDialog.waitFor()
+  await locationDialog.getByLabel('Cari lokasi penempatan').fill('Cempaka')
+  assert.equal(await locationDialog.getByRole('option').count(), 1)
+  await locationDialog.getByRole('option', { name: /KJ CEMPAKA PUTIH/ }).click()
+  await page.waitForFunction(() => document.querySelector('.kh-plan-table .kh-work-location')?.innerText.includes('KJ CEMPAKA PUTIH'))
+  assert.match(await page.locator('.kh-plan-table .kh-work-location').innerText(), /Jadwal/)
+  const locationCall = await page.evaluate(() => window.__khCalls.find((call) => call.name === 'setKehadiranScheduleLocation'))
+  assert.equal(locationCall.payload.locationId, 'loc-cempaka')
+  assert.equal(locationCall.payload.expectedRevision, 0)
   await cellLocator('emp-c', 'plan', 1).click()
   await page.getByRole('button', { name: 'Pilih P', exact: true }).click()
   await waitCellText('emp-c', 'plan', 1, 'P')
