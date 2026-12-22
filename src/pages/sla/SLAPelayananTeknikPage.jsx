@@ -206,7 +206,9 @@ export default function SLAPelayananTeknikPage({
     slaVersions: needsSlaVersions,
     slaReporting: needsSlaReporting,
   } = pelayananTeknikModuleDataNeeds(moduleId)
-  const [period, setPeriod] = useState(() => initialPeriode ?? defaultSlaPeriod())
+  const [period, setPeriod] = useState(() => (
+    initialModule === 'kehadiran' ? defaultSlaPeriod() : (initialPeriode ?? defaultSlaPeriod())
+  ))
   // Token revisi yang sudah dikonfirmasi (termasuk lolos prompt perubahan
   // belum disimpan) sebelum form revisi boleh dibuka.
   const [activeRevisionToken, setActiveRevisionToken] = useState(null)
@@ -311,7 +313,10 @@ export default function SLAPelayananTeknikPage({
   }
   const selectModule = (nextModule) => {
     if (nextModule === moduleId) return true
-    return requestLeaveEditor(() => setModuleId(nextModule), {
+    return requestLeaveEditor(() => {
+      setModuleId(nextModule)
+      if (nextModule === 'kehadiran') setPeriod(defaultSlaPeriod())
+    }, {
       description: 'Perubahan belum disimpan. Tinggalkan halaman ini?',
       onCancel: () => onRouteChange?.({ module: moduleId, periode: period }),
     })
@@ -830,7 +835,10 @@ export default function SLAPelayananTeknikPage({
     } else if (!routeRequest.module && moduleId !== defaultVisibleModule) {
       if (!selectModule(defaultVisibleModule)) return
     }
-    if (routeRequest.periode && slaPeriods.includes(routeRequest.periode) && routeRequest.periode !== period) {
+    if ((routeRequest.module || moduleId) !== 'kehadiran'
+      && routeRequest.periode
+      && slaPeriods.includes(routeRequest.periode)
+      && routeRequest.periode !== period) {
       requestLeaveEditor(() => setPeriod(routeRequest.periode), {
         description: 'Perubahan belum disimpan. Ganti periode aktif?',
         onCancel: () => onRouteChange?.({ module: moduleId, periode: period }),
