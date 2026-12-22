@@ -2345,7 +2345,7 @@ export default function SLALembur({
     if (/failed to fetch|networkerror|timeout|aborterror|http \d{3}/i.test(text)) return 'Terjadi gangguan jaringan. Periksa koneksi lalu coba lagi.'
     return text || 'Gagal memuat riwayat lembur pegawai.'
   }
-  const detailActivityRecords = detailActivityId ? sorted.filter(r=> r.id===detailActivityId) : []
+  const detailActivityRecords = detailActivityId ? records.filter(r=> r.id===detailActivityId) : []
   const detailEntryRecords = detailEntryId != null
     ? detailActivityRecords.filter(r=> r.entryId===detailEntryId)
     : detailActivityRecords
