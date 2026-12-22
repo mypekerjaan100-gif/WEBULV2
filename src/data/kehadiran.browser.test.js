@@ -344,7 +344,7 @@ try {
     }
     window.__mountKh()
   })
-  await page.locator('.kh-attendance-table').first().waitFor()
+  await page.locator('.kh-plan-table, .kh-attendance-table, .kh-khk-table').first().waitFor()
 
   const mount = async (props = {}, { reset = false } = {}) => {
     if (reset) await page.evaluate(() => window.__khReset())
@@ -353,6 +353,10 @@ try {
     await page.locator('.kh-attendance-table, .kh-khk-table').first().waitFor()
   }
   const cellLocator = (rowId, kind, day) => page.locator(`td[data-row="${rowId}"][data-kind="${kind}"][data-day="${day}"]`)
+  const chooseDropdown = async (label, optionName) => {
+    await page.getByLabel(label, { exact: true }).click()
+    await page.getByRole('option', { name: optionName, exact: true }).click()
+  }
   const khkRow = (personKeyPart) => page.locator(`tr[data-khk-person*="${personKeyPart}"]`)
   const readKhkCells = async (personKeyPart) => (await khkRow(personKeyPart).locator('td').allInnerTexts()).map((text) => text.trim())
   const waitCellText = (rowId, kind, day, expected) => page.waitForFunction(
@@ -379,7 +383,20 @@ try {
     return metrics
   }
 
-  // 1. Data nyata dari RPC: tidak ada data contoh lokal; tiga kelompok tampil dari server.
+  // 1. Tab awal Jadwal; pergantian bulan selalu memuat periode yang dipilih.
+  assert.equal(await page.getByRole('tab', { name: 'Jadwal' }).getAttribute('aria-selected'), 'true')
+  assert.equal(await page.locator('.kh-plan-table').count(), 3)
+  await chooseDropdown('Pilih bulan', 'Desember 2026')
+  await page.locator('.kh-plan-table').first().waitFor()
+  assert.match(await page.locator('.kh-plan-table .kh-month-row').first().innerText(), /^BULAN DESEMBER 2026$/i)
+  assert.equal(await page.evaluate(() => window.__khCalls.filter((call) => call.name === 'getKehadiranMonth').at(-1).payload.month), '2026-12')
+  await chooseDropdown('Pilih bulan', 'November 2026')
+  await page.locator('.kh-plan-table').first().waitFor()
+  assert.match(await page.locator('.kh-plan-table .kh-month-row').first().innerText(), /^BULAN NOVEMBER 2026$/i)
+  await page.getByRole('tab', { name: 'Absensi' }).click()
+  await page.locator('.kh-attendance-table').first().waitFor()
+
+  // 2. Data nyata dari RPC: tidak ada data contoh lokal; tiga kelompok tampil dari server.
   assert.equal(await page.locator('.kh-attendance-table').count(), 3)
   assert.match(await page.getByText('Data resmi · tersimpan di database').innerText(), /Data resmi/)
   assert.equal(await page.getByText('Dian Vibrianto').count(), 0, 'data contoh lama tidak boleh ada di UI')
@@ -387,8 +404,8 @@ try {
   const fullAbsensi = await assertFullTable('Absensi')
   assert.ok(fullAbsensi.pageScrollHeight > fullAbsensi.viewportHeight)
 
-  // 2. Pilih kelompok up3-bs: layout Excel, judul & freeze kolom.
-  await page.getByLabel('Pilih kelompok').selectOption('up3-bs')
+  // 3. Pilih kelompok up3-bs: layout Excel, judul & freeze kolom.
+  await chooseDropdown('Pilih kelompok', 'Operator Base Station')
   await page.waitForTimeout(100)
   assert.equal(await page.locator('.kh-attendance-table').count(), 1)
   assert.match(await page.locator('.kh-attendance-table .kh-title-row').innerText(), /^ABSENSI PIKET OPERATOR BASE STATION UP3 SINGKAWANG$/i)
@@ -527,8 +544,8 @@ try {
   assert.equal(audit[audit.length - 1].reason, 'Koreksi kode absensi setelah verifikasi')
 
   // 6. Muat ulang dari backend mempertahankan data yang tersimpan.
-  await mount({ accessRole: 'super' })
-  await page.getByLabel('Pilih kelompok').selectOption('up3-bs')
+  await mount({ accessRole: 'super', defaultTab: 'absensi' })
+  await chooseDropdown('Pilih kelompok', 'Operator Base Station')
   await page.waitForTimeout(80)
   assert.equal((await cellLocator('emp-a', 'attendance', 24).innerText()).trim(), 'PGC')
   assert.equal((await cellLocator('emp-a', 'attendance', 3).innerText()).trim(), 'SP')
@@ -551,12 +568,14 @@ try {
   await stdInput.press('Enter')
   await page.waitForTimeout(120)
   const shiftSelect = page.getByLabel('Shift jam Petugas Satu')
-  await shiftSelect.selectOption('12')
-  await page.waitForFunction(() => document.querySelector('select[aria-label="Shift jam Petugas Satu"]')?.value === '12')
+  await shiftSelect.click()
+  await page.getByRole('option', { name: '12', exact: true }).click()
+  await page.waitForFunction(() => document.querySelector('[aria-label="Shift jam Petugas Satu"]')?.textContent?.trim().startsWith('12'))
   empA = await readKhkCells('emp-a')
   assert.equal(empA[14], '276', 'jam absensi mengikuti shift 12 jam')
-  await shiftSelect.selectOption('8')
-  await page.waitForFunction(() => document.querySelector('select[aria-label="Shift jam Petugas Satu"]')?.value === '8')
+  await shiftSelect.click()
+  await page.getByRole('option', { name: '8', exact: true }).click()
+  await page.waitForFunction(() => document.querySelector('[aria-label="Shift jam Petugas Satu"]')?.textContent?.trim().startsWith('8'))
   const settingsCalls = await page.evaluate(() => window.__khCalls.filter((call) => call.name === 'setKehadiranStdDays' || call.name === 'setKehadiranShiftHours').length)
   assert.ok(settingsCalls >= 4)
 
@@ -600,12 +619,12 @@ try {
   assert.match(jadwalExport.csv, /LOKASI PENEMPATAN/)
 
   // 9. Admin ULP: hanya unit sendiri, terbitkan jadwal lalu isi absensi.
-  await mount({ accessRole: 'admin-ulp', ownUnitId: 'ulp-4' }, { reset: true })
+  await mount({ accessRole: 'admin-ulp', ownUnitId: 'ulp-4', defaultTab: 'absensi' }, { reset: true })
   assert.equal(await page.locator('.kh-attendance-table').count(), 1)
   assert.match(await page.locator('.kh-attendance-table .kh-title-row').innerText(), /ULP BENGKAYANG/i)
   assert.equal((await page.locator('.kh-attendance-table .kh-work-location').innerText()).trim(), 'KJ LEDO')
   assert.equal(await page.getByLabel('Pilih kelompok').isDisabled(), true)
-  assert.deepEqual(await page.getByLabel('Pilih kelompok').locator('option').allInnerTexts(), ['ULP Bengkayang'])
+  assert.equal((await page.getByLabel('Pilih kelompok').innerText()).trim(), 'ULP Bengkayang')
   assert.match(await page.getByText('Jadwal belum terbit').innerText(), /Jadwal belum terbit/)
   assert.equal(await page.locator('td[data-row="emp-c"][data-kind="attendance"][role="button"]').count(), 0)
   await cellLocator('emp-c', 'attendance', 1).click()
@@ -641,36 +660,37 @@ try {
   assert.equal(empC[26], '—')
 
   // 10. Admin UP3: kelola UP3 & Operator BS, ULP lain hanya lihat.
-  await mount({ accessRole: 'admin-up3' }, { reset: true })
+  await mount({ accessRole: 'admin-up3', defaultTab: 'absensi' }, { reset: true })
   assert.equal(await page.locator('.kh-attendance-table').count(), 3)
-  const up3Options = await page.getByLabel('Pilih kelompok').locator('option').allInnerTexts()
+  await page.getByLabel('Pilih kelompok').click()
+  const up3Options = await page.getByRole('listbox', { name: 'Pilih kelompok pilihan' }).getByRole('option').allInnerTexts()
   assert.equal(up3Options.length, 4)
   assert.ok(up3Options.includes('ULP Bengkayang (lihat saja)'))
   assert.ok(up3Options.includes('ULP Pemangkat (lihat saja)'))
-  await page.getByLabel('Pilih kelompok').selectOption('ulp:unit-4')
+  await page.getByRole('option', { name: 'ULP Bengkayang (lihat saja)', exact: true }).click()
   await page.waitForTimeout(80)
   await cellLocator('emp-c', 'attendance', 2).click()
   await page.waitForTimeout(60)
   assert.equal(await page.getByRole('dialog').count(), 0, 'Admin UP3 tidak dapat mengubah ULP')
   assert.equal(await page.locator('td[data-kind="attendance"][role="button"]').count(), 0)
-  await page.getByLabel('Pilih kelompok').selectOption('up3-bs')
+  await chooseDropdown('Pilih kelompok', 'Operator Base Station')
   await page.waitForTimeout(80)
   await cellLocator('emp-a', 'attendance', 1).click()
   await page.getByRole('dialog').waitFor()
   await page.keyboard.press('Escape')
   await page.getByRole('tab', { name: 'KHK' }).click()
-  await page.getByLabel('Pilih kelompok').selectOption('all')
+  await chooseDropdown('Pilih kelompok', 'Semua kelompok (3)')
   await page.waitForTimeout(100)
   assert.equal(await page.locator('.kh-khk-table tbody tr').count(), 4)
   await assertFullTable('KHK')
 
   // 11. Mode pratinjau hanya lihat.
-  await mount({ accessRole: 'super', previewActive: true }, { reset: true })
+  await mount({ accessRole: 'super', previewActive: true, defaultTab: 'absensi' }, { reset: true })
   assert.equal(await page.getByText('Mode pratinjau · hanya lihat').count(), 1)
   assert.equal(await page.locator('td[data-kind="attendance"][role="button"]').count(), 0)
   assert.equal(await page.getByRole('button', { name: /Terbitkan Jadwal/ }).count(), 0)
   assert.equal(await page.getByRole('button', { name: /Finalkan Absensi/ }).count(), 0)
-  await page.getByLabel('Pilih kelompok').selectOption('up3-bs')
+  await chooseDropdown('Pilih kelompok', 'Operator Base Station')
   await page.waitForTimeout(80)
   await cellLocator('emp-a', 'attendance', 1).click()
   await page.waitForTimeout(60)
@@ -678,7 +698,7 @@ try {
 
   // 12. Tampilan layar kecil: tabel penuh ke bawah, hanya horizontal scroll, editor dalam layar.
   await page.setViewportSize({ width: 390, height: 844 })
-  await mount({ accessRole: 'super' }, { reset: true })
+  await mount({ accessRole: 'super', defaultTab: 'absensi' }, { reset: true })
   const mobileLayout = await page.evaluate(() => {
     const scroller = document.querySelector('.kh-sheet-scroll')
     return {
@@ -691,7 +711,7 @@ try {
   assert.equal(mobileLayout.sheetScrollable, true)
   assert.equal(mobileLayout.stickyPosition, 'static')
   await assertFullTable('Absensi mobile')
-  await page.getByLabel('Pilih kelompok').selectOption('up3-bs')
+  await chooseDropdown('Pilih kelompok', 'Operator Base Station')
   const mobileCell = cellLocator('emp-a', 'attendance', 1)
   await mobileCell.scrollIntoViewIfNeeded()
   await mobileCell.click()

@@ -258,22 +258,101 @@
   text-transform: uppercase;
 }
 
-.kh-control select {
+.kh-custom-select {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   width: 100%;
   height: 34px;
-  padding: 0 28px 0 9px;
+  padding: 0 9px;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--surface);
   color: var(--text-primary);
   font-size: 12.5px;
   font-weight: 600;
+  text-align: left;
+  cursor: pointer;
 }
 
-.kh-control select:disabled {
+.kh-custom-select:hover:not(:disabled),
+.kh-custom-select.is-open,
+.kh-custom-select:focus-visible {
+  border-color: var(--pln-blue);
+  outline: none;
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+.kh-custom-select > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kh-custom-select > svg {
+  flex: 0 0 auto;
+  transition: transform .15s ease;
+}
+
+.kh-custom-select.is-open > svg { transform: rotate(180deg); }
+
+.kh-custom-select:disabled {
   background: var(--surface-subtle);
   color: var(--text-secondary);
   opacity: 1;
+  cursor: not-allowed;
+}
+
+.kh-custom-select.is-compact {
+  width: 66px;
+  height: 30px;
+  margin: 0 auto;
+  font-size: 12px;
+}
+
+.kh-custom-select-menu {
+  position: fixed;
+  z-index: 1300;
+  overflow-y: auto;
+  padding: 5px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  box-shadow: 0 14px 34px rgba(7, 32, 48, .2);
+}
+
+.kh-custom-select-menu > button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 34px;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.kh-custom-select-menu > button:hover,
+.kh-custom-select-menu > button.is-active {
+  background: var(--surface-subtle);
+}
+
+.kh-custom-select-menu > button.is-selected {
+  color: var(--pln-blue);
+}
+
+.kh-custom-select-menu.is-compact > button {
+  justify-content: center;
 }
 
 .kh-search-input {

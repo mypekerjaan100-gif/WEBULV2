@@ -62,6 +62,135 @@ function currentMonthKey() {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
 }
 
+function CustomDropdown({ ariaLabel, value, options, onChange, disabled = false, compact = false }) {
+  const [open, setOpen] = useState(false)
+  const [activeIndex, setActiveIndex] = useState(0)
+  const [menuStyle, setMenuStyle] = useState(null)
+  const triggerRef = useRef(null)
+  const menuRef = useRef(null)
+  const selectedIndex = Math.max(0, options.findIndex((option) => String(option.value) === String(value)))
+  const selected = options[selectedIndex] || null
+
+  const close = useCallback((restoreFocus = false) => {
+    setOpen(false)
+    if (restoreFocus) window.requestAnimationFrame(() => triggerRef.current?.focus())
+  }, [])
+
+  const positionMenu = useCallback(() => {
+    const rect = triggerRef.current?.getBoundingClientRect()
+    if (!rect) return
+    const gap = 6
+    const availableBelow = window.innerHeight - rect.bottom - gap - 8
+    const availableAbove = rect.top - gap - 8
+    const maxHeight = Math.max(120, Math.min(280, Math.max(availableBelow, availableAbove)))
+    const openAbove = availableBelow < 160 && availableAbove > availableBelow
+    setMenuStyle({
+      left: Math.max(8, Math.min(rect.left, window.innerWidth - Math.max(rect.width, 120) - 8)),
+      top: openAbove ? Math.max(8, rect.top - Math.min(maxHeight, options.length * 38 + 10) - gap) : rect.bottom + gap,
+      width: Math.max(rect.width, compact ? 72 : 160),
+      maxHeight,
+    })
+  }, [compact, options.length])
+
+  useEffect(() => {
+    if (!open) return undefined
+    positionMenu()
+    const onPointerDown = (event) => {
+      if (!triggerRef.current?.contains(event.target) && !menuRef.current?.contains(event.target)) close()
+    }
+    const onViewportChange = (event) => {
+      if (event.type === 'scroll' && menuRef.current?.contains(event.target)) return
+      close()
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    window.addEventListener('resize', onViewportChange)
+    window.addEventListener('scroll', onViewportChange, true)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown)
+      window.removeEventListener('resize', onViewportChange)
+      window.removeEventListener('scroll', onViewportChange, true)
+    }
+  }, [close, open, positionMenu])
+
+  const choose = (option) => {
+    if (!option || disabled) return
+    onChange(option.value)
+    close(true)
+  }
+  const handleKeyDown = (event) => {
+    if (!open && ['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(event.key)) {
+      event.preventDefault()
+      setActiveIndex(selectedIndex)
+      setOpen(true)
+      return
+    }
+    if (!open) return
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      close(true)
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault()
+      const step = event.key === 'ArrowDown' ? 1 : -1
+      setActiveIndex((index) => (index + step + options.length) % options.length)
+    } else if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault()
+      choose(options[activeIndex])
+    } else if (event.key === 'Home' || event.key === 'End') {
+      event.preventDefault()
+      setActiveIndex(event.key === 'Home' ? 0 : options.length - 1)
+    }
+  }
+
+  return (
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        className={`kh-custom-select${compact ? ' is-compact' : ''}${open ? ' is-open' : ''}`}
+        aria-label={ariaLabel}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        disabled={disabled}
+        onKeyDown={handleKeyDown}
+        onClick={() => {
+          if (disabled) return
+          setActiveIndex(selectedIndex)
+          setOpen((current) => !current)
+        }}
+      >
+        <span>{selected?.label || 'Pilih'}</span>
+        <Icon name="chevron-down" size={14} />
+      </button>
+      {open && menuStyle && createPortal(
+        <div
+          ref={menuRef}
+          className={`kh-custom-select-menu${compact ? ' is-compact' : ''}`}
+          style={menuStyle}
+          role="listbox"
+          aria-label={`${ariaLabel} pilihan`}
+          onKeyDown={handleKeyDown}
+        >
+          {options.map((option, index) => (
+            <button
+              type="button"
+              role="option"
+              aria-selected={String(option.value) === String(value)}
+              className={`${index === activeIndex ? 'is-active' : ''}${String(option.value) === String(value) ? ' is-selected' : ''}`}
+              key={option.value}
+              onMouseEnter={() => setActiveIndex(index)}
+              onClick={() => choose(option)}
+            >
+              <span>{option.label}</span>
+              {String(option.value) === String(value) && <Icon name="check" size={13} />}
+            </button>
+          ))}
+        </div>,
+        document.body,
+      )}
+    </>
+  )
+}
+
 function codeTone(code) {
   if (!code) return 'empty'
   if (code === 'P') return 'p'
@@ -285,15 +414,14 @@ function KhkTable({ rows, monthLabel, canEditShift, onShiftChange, busy }) {
               <td className="kh-num">{row.os ?? '—'}</td>
               <td className="kh-num kh-shift-cell">
                 {canEditShift(row) ? (
-                  <select
-                    className="kh-shift-select"
-                    aria-label={`Shift jam ${row.name}`}
+                  <CustomDropdown
+                    ariaLabel={`Shift jam ${row.name}`}
                     value={row.shiftHours}
                     disabled={busy}
-                    onChange={(event) => onShiftChange(row, Number(event.target.value))}
-                  >
-                    {shiftOptions.map((hours) => <option key={hours} value={hours}>{hours}</option>)}
-                  </select>
+                    compact
+                    options={shiftOptions.map((hours) => ({ value: hours, label: String(hours) }))}
+                    onChange={(hours) => onShiftChange(row, Number(hours))}
+                  />
                 ) : row.shiftHours}
               </td>
               <td className="kh-center">{row.cico || '—'}</td>
@@ -612,7 +740,7 @@ export default function KehadiranReport({
   up3Id = null,
   initialMonth = null,
   onMonthChange,
-  defaultTab = 'absensi',
+  defaultTab = 'jadwal',
   onEditorStateChange,
 }) {
   const [month, setMonth] = useState(() => initialMonth || currentMonthKey())
@@ -1050,6 +1178,9 @@ export default function KehadiranReport({
   }
 
   const handleMonthChange = (nextMonth) => {
+    if (nextMonth === month) return
+    setLoadStatus('loading')
+    setGroups([])
     setMonth(nextMonth)
     setGroupFilter('all')
     setQuery('')
@@ -1159,27 +1290,35 @@ export default function KehadiranReport({
       <div className="kh-filter-bar">
         <label className="kh-control">
           <span>Bulan</span>
-          <select aria-label="Pilih bulan" value={month} onChange={(event) => handleMonthChange(event.target.value)}>
-            {KEHADIRAN_MONTH_OPTIONS.map((option) => (
-              <option key={option} value={option}>{formatMonthLabel(option)}</option>
-            ))}
-          </select>
+          <CustomDropdown
+            ariaLabel="Pilih bulan"
+            value={month}
+            options={KEHADIRAN_MONTH_OPTIONS.map((option) => ({ value: option, label: formatMonthLabel(option) }))}
+            onChange={handleMonthChange}
+          />
         </label>
         <label className="kh-control kh-control-group">
           <span>Kelompok / Unit</span>
-          <select
-            aria-label="Pilih kelompok"
+          <CustomDropdown
+            ariaLabel="Pilih kelompok"
             value={effectiveGroupFilter}
             disabled={!canPickGroup || loadStatus !== 'ready'}
-            onChange={(event) => { setGroupFilter(event.target.value); setEditor(null); if (scrollRef.current) { scrollRef.current.scrollTop = 0; scrollRef.current.scrollLeft = 0 } }}
-          >
-            {canPickGroup && <option value="all">Semua kelompok ({visibleGroups.length})</option>}
-            {visibleGroups.map((group) => (
-              <option key={group.id} value={group.id}>
-                {group.shortTitle}{accessRole === 'admin-up3' && group.manageScope !== 'up3' ? ' (lihat saja)' : ''}
-              </option>
-            ))}
-          </select>
+            options={[
+              ...(canPickGroup ? [{ value: 'all', label: `Semua kelompok (${visibleGroups.length})` }] : []),
+              ...visibleGroups.map((group) => ({
+                value: group.id,
+                label: `${group.shortTitle}${accessRole === 'admin-up3' && group.manageScope !== 'up3' ? ' (lihat saja)' : ''}`,
+              })),
+            ]}
+            onChange={(nextGroup) => {
+              setGroupFilter(nextGroup)
+              setEditor(null)
+              if (scrollRef.current) {
+                scrollRef.current.scrollTop = 0
+                scrollRef.current.scrollLeft = 0
+              }
+            }}
+          />
         </label>
         <label className="kh-search-control">
           <span>Cari petugas</span>
