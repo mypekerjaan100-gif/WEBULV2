@@ -188,6 +188,7 @@ function mapWorkRecord(row) {
     durationHours: Number(row.duration_hours),
     total: Number(row.total_amount),
     submissionDeadlineAt: row.submission_deadline_at,
+    submittedAt: row.submitted_at,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     rejectionCount: Number(row.entry_rejection_count ?? row.rejection_count ?? 0),

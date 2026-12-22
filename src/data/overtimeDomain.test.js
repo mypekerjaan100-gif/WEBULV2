@@ -7,6 +7,7 @@ import {
   validateParticipantTimes,
   validateNoDuplicateEmployees,
   validateOvertimeActivity,
+  sortOvertimeSubmissions,
 } from './overtimeDomain.js'
 import { buildNewEmployee } from './pegawaiPelayananTeknik.js'
 
@@ -229,6 +230,26 @@ console.log('\nAdditional: duplicate employee')
     { employeeId: 'emp-1' },
   ])
   assert(r.length > 0, 'duplicate employee rejected')
+}
+
+// =============================================================================
+// TEST I: rekap diurutkan menurut waktu pengajuan; draft selalu paling bawah
+// =============================================================================
+console.log('\nTest I: submission ordering')
+{
+  const records = [
+    { id: 'older', status: 'SUBMITTED', submittedAt: '2026-11-03T08:00:00+07:00' },
+    { id: 'draft', status: 'DRAFT', createdAt: '2026-11-01T08:00:00+07:00' },
+    { id: 'newer', status: 'APPROVED', submittedAt: '2026-11-09T08:00:00+07:00' },
+  ]
+  assert(
+    sortOvertimeSubmissions(records, 'newest').map((record) => record.id).join(',') === 'newer,older,draft',
+    'newest submission first and draft last',
+  )
+  assert(
+    sortOvertimeSubmissions(records, 'oldest').map((record) => record.id).join(',') === 'older,newer,draft',
+    'oldest submission first and draft last',
+  )
 }
 
 // =============================================================================

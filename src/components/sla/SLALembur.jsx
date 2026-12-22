@@ -27,6 +27,7 @@ import {
 import { splitOvertimeExportTimes } from '../../data/overtimeExport.js'
 import { selectOvertimeHistoryForDisplay } from '../../data/overtimeHistoryPresentation.js'
 import { WORK_CATEGORIES } from '../../data/overtimeWorkL3.js'
+import { sortOvertimeSubmissions } from '../../data/overtimeDomain.js'
 import { jabatanOfScope } from '../../data/jabatanPelayananTeknik.js'
 import {
   employeeDirectoryAssignmentAt,
@@ -444,7 +445,14 @@ export default function SLALembur({
   activeActivityIdRef.current = activeActivityId
   const activeRevisionEntryIdRef = useRef(activeRevisionEntryId)
   activeRevisionEntryIdRef.current = activeRevisionEntryId
-  const [filters, setFilters] = useState({ ulp: '', unitLayanan: '', jenis: 'Semua', pegawai: '', status: 'Semua' })
+  const [filters, setFilters] = useState({
+    ulp: '',
+    unitLayanan: '',
+    jenis: 'Semua',
+    pegawai: '',
+    status: 'Semua',
+    submissionOrder: 'newest',
+  })
   const canViewFinancial = isAdminUp3 || isSuperAdmin || isManagement
   const isReadOnlyManagement = isManagement
   // Lembur kantor UP3: pegawai bertugas langsung di unit UP3 diajukan Admin
@@ -2099,12 +2107,11 @@ export default function SLALembur({
     }
   }
 
-  const sorted = [...records].sort((a,b)=> String(b.startedAt).localeCompare(String(a.startedAt)))
   const jenisLabel = (record) => record.type==='WORK' ? (WORK_CATEGORIES[record.workCategory]?.label || record.workCategory) : (REPLACEMENT_TYPES[record.type]?.label || record.type)
-  const uniqueStatuses = [...new Set(sorted.map(r=> displayStatus(r)))].filter(Boolean)
+  const uniqueStatuses = [...new Set(records.map(r=> displayStatus(r)))].filter(Boolean)
   // For UP management, unitLayanan filter currently maps 1:1 to UP3 Singkawang (only mapped). We derive options from orgUnits parent but keep simple for M4.
   const unitLayananOptions = isUpManagement ? [{ id: 'ul-singkawang', name: 'Unit Layanan Singkawang' }] : []
-  const filtered = sorted.filter(r=>{
+  const filtered = sortOvertimeSubmissions(records.filter(r=>{
     if (filters.jenis !== 'Semua' && jenisLabel(r) !== filters.jenis) return false
     if (filters.status !== 'Semua' && displayStatus(r) !== filters.status) return false
     if (filters.pegawai && !String(r.participantName||'').toLowerCase().includes(filters.pegawai.toLowerCase())) return false
@@ -2114,7 +2121,7 @@ export default function SLALembur({
       if (filters.unitLayanan !== 'ul-singkawang') return false
     }
     return true
-  })
+  }), filters.submissionOrder)
   const exportExcel = () => {
     if (!filtered.length) {
       setMessage('Tidak ada data Rekap Lembur sesuai filter aktif untuk diexport.')
@@ -2948,6 +2955,17 @@ export default function SLALembur({
                   ...uniqueStatuses.map((status) => ({ value: status, label: status, tone: statusFilterTone(status) })),
                 ]}
                 onChange={(value) => setFilters((current) => ({ ...current, status: value }))}
+              />
+            </FilterField>
+            <FilterField label="Urutan Pengajuan" className="lembur-filter-field">
+              <OvertimeFilterSelect
+                label="Urutan Pengajuan"
+                value={filters.submissionOrder}
+                options={[
+                  { value: 'newest', label: 'Terbaru dulu' },
+                  { value: 'oldest', label: 'Terlama dulu' },
+                ]}
+                onChange={(value) => setFilters((current) => ({ ...current, submissionOrder: value }))}
               />
             </FilterField>
           </FilterBar>

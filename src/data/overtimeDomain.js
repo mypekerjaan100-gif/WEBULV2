@@ -16,6 +16,22 @@ export function hoursBetween(startedAt, endedAt) {
   return ms > 0 ? ms / (1000 * 60 * 60) : 0
 }
 
+export function sortOvertimeSubmissions(records, direction = 'newest') {
+  const multiplier = direction === 'oldest' ? 1 : -1
+  return [...records].sort((left, right) => {
+    const leftDraft = String(left?.status || '').toUpperCase() === 'DRAFT'
+    const rightDraft = String(right?.status || '').toUpperCase() === 'DRAFT'
+    if (leftDraft !== rightDraft) return leftDraft ? 1 : -1
+
+    const leftTime = Date.parse(left?.submittedAt || left?.createdAt || '') || 0
+    const rightTime = Date.parse(right?.submittedAt || right?.createdAt || '') || 0
+    const timeDifference = (leftTime - rightTime) * multiplier
+    if (timeDifference) return timeDifference
+
+    return String(left?.startedAt || '').localeCompare(String(right?.startedAt || '')) * multiplier
+  })
+}
+
 // =============================================================================
 // CALCULATION — LOCKED FORMULA
 // =============================================================================
