@@ -335,7 +335,7 @@ try {
           React.createElement(KehadiranReport, {
             contractId: 'contract',
             up3Id: 'up3',
-            initialMonth: '2026-11',
+            initialMonth: '2026-11-01',
             accessRole: 'super',
             ...props,
           }),

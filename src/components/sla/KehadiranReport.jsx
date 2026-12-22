@@ -62,14 +62,19 @@ function currentMonthKey() {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
 }
 
+function normalizeMonthKey(value) {
+  const match = /^(\d{4})-(\d{2})(?:-\d{2})?$/.exec(String(value || ''))
+  return match ? `${match[1]}-${match[2]}` : null
+}
+
 function CustomDropdown({ ariaLabel, value, options, onChange, disabled = false, compact = false }) {
   const [open, setOpen] = useState(false)
   const [activeIndex, setActiveIndex] = useState(0)
   const [menuStyle, setMenuStyle] = useState(null)
   const triggerRef = useRef(null)
   const menuRef = useRef(null)
-  const selectedIndex = Math.max(0, options.findIndex((option) => String(option.value) === String(value)))
-  const selected = options[selectedIndex] || null
+  const selectedIndex = options.findIndex((option) => String(option.value) === String(value))
+  const selected = selectedIndex >= 0 ? options[selectedIndex] : null
 
   const close = useCallback((restoreFocus = false) => {
     setOpen(false)
@@ -120,7 +125,7 @@ function CustomDropdown({ ariaLabel, value, options, onChange, disabled = false,
   const handleKeyDown = (event) => {
     if (!open && ['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(event.key)) {
       event.preventDefault()
-      setActiveIndex(selectedIndex)
+      setActiveIndex(Math.max(0, selectedIndex))
       setOpen(true)
       return
     }
@@ -154,7 +159,7 @@ function CustomDropdown({ ariaLabel, value, options, onChange, disabled = false,
         onKeyDown={handleKeyDown}
         onClick={() => {
           if (disabled) return
-          setActiveIndex(selectedIndex)
+          setActiveIndex(Math.max(0, selectedIndex))
           setOpen((current) => !current)
         }}
       >
@@ -743,7 +748,7 @@ export default function KehadiranReport({
   defaultTab = 'jadwal',
   onEditorStateChange,
 }) {
-  const [month, setMonth] = useState(() => initialMonth || currentMonthKey())
+  const [month, setMonth] = useState(() => normalizeMonthKey(initialMonth) || currentMonthKey())
   const [groups, setGroups] = useState([])
   const [stdDays, setStdDays] = useState(22)
   const [stdDaysDraft, setStdDaysDraft] = useState('22')
@@ -769,7 +774,16 @@ export default function KehadiranReport({
   const monthLabel = formatMonthLabel(month).toUpperCase()
 
   useEffect(() => {
-    if (initialMonth && initialMonth !== month) setMonth(initialMonth)
+    const nextMonth = normalizeMonthKey(initialMonth)
+    if (nextMonth && nextMonth !== month) {
+      setLoadStatus('loading')
+      setGroups([])
+      setMonth(nextMonth)
+      setGroupFilter('all')
+      setQuery('')
+      setEditor(null)
+      setLocationEditor(null)
+    }
   }, [initialMonth]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
