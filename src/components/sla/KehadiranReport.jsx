@@ -25,6 +25,7 @@ import {
 } from '../../data/kehadiranDomain.js'
 import {
   clearKehadiranReview,
+  continueKehadiranSchedule,
   finalizeKehadiranAttendance,
   getKehadiranMonth,
   publishKehadiranSchedule,
@@ -60,6 +61,13 @@ const KHK_TAIL_HEADERS = ['Kelebihan Hari', 'KJK', 'KJK (JAM)', 'TOTAL JAM DIBAY
 function currentMonthKey() {
   const now = new Date()
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+}
+
+function previousMonthKey(month) {
+  const match = /^(\d{4})-(\d{2})$/.exec(month || '')
+  if (!match) return ''
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 2, 1))
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`
 }
 
 function normalizeMonthKey(value) {
@@ -462,10 +470,11 @@ function KhkTable({ rows, monthLabel, canEditShift, onShiftChange, busy }) {
   )
 }
 
-function GroupActionBar({ group, tab, editable, busy, onPublish, onFinalize, onReopen, onClearReview }) {
+function GroupActionBar({ group, tab, editable, busy, onContinue, onPublish, onFinalize, onReopen, onClearReview }) {
   const isPlan = tab === 'jadwal'
   const published = group.scheduleStatus === 'PUBLISHED'
   const finalized = group.attendanceStatus === 'FINAL'
+  const hasScheduleCells = group.rows.some((row) => row.plan.some(Boolean))
   return (
     <div className="kh-group-bar">
       <div className="kh-group-bar-title">
@@ -479,6 +488,16 @@ function GroupActionBar({ group, tab, editable, busy, onPublish, onFinalize, onR
             <span className={`kh-status-pill ${published ? 'is-success' : 'is-neutral'}`}>
               {published ? 'Jadwal terbit' : 'Draf jadwal'}
             </span>
+            {editable && !published && !hasScheduleCells && (
+              <button
+                type="button"
+                className="kh-action-button"
+                disabled={busy}
+                onClick={() => onContinue(group)}
+              >
+                <Icon name="calendar" size={14} /> Buat dari Bulan Sebelumnya
+              </button>
+            )}
             {editable && !published && (
               <button
                 type="button"
@@ -765,6 +784,7 @@ export default function KehadiranReport({
   const [locationEditor, setLocationEditor] = useState(null)
   const [notice, setNotice] = useState(null)
   const [finalizeTarget, setFinalizeTarget] = useState(null)
+  const [continueTarget, setContinueTarget] = useState(null)
   const [reopenTarget, setReopenTarget] = useState(null)
   const [reopenReason, setReopenReason] = useState('')
   const [exporting, setExporting] = useState(false)
@@ -1068,6 +1088,27 @@ export default function KehadiranReport({
     }))
     setNotice({ tone: 'success', message: `Jadwal ${group.shortTitle} berhasil diterbitkan.` })
   })
+
+  const askContinue = (group) => setContinueTarget(group)
+  const confirmContinue = async () => {
+    const group = continueTarget
+    if (!group) return
+    setContinueTarget(null)
+    await runGroupAction(`continue:${group.id}`, async () => {
+      const response = await continueKehadiranSchedule({
+        contractId,
+        up3Id,
+        month,
+        groupKey: group.id,
+        expectedRevision: group.scheduleRevision,
+      })
+      setNotice({
+        tone: 'success',
+        message: `Draf jadwal ${group.shortTitle} berhasil dibuat untuk ${response.employee_count} petugas dengan meneruskan rotasi bulan sebelumnya.`,
+      })
+      setReloadToken((value) => value + 1)
+    })
+  }
 
   const askFinalize = (group) => setFinalizeTarget(group)
   const confirmFinalize = async () => {
@@ -1470,6 +1511,7 @@ export default function KehadiranReport({
                   tab={tab}
                   editable={editableBase}
                   busy={isBusy}
+                  onContinue={askContinue}
                   onPublish={handlePublish}
                   onFinalize={askFinalize}
                   onReopen={askReopen}
@@ -1534,6 +1576,19 @@ export default function KehadiranReport({
           onClose={closeLocationEditor}
         />
       )}
+
+      <ConfirmationDialog
+        open={Boolean(continueTarget)}
+        title="Buat jadwal dari bulan sebelumnya?"
+        description={`Sistem akan meneruskan pola rotasi ${continueTarget?.shortTitle || ''} dari ${formatMonthLabel(previousMonthKey(month))} ke ${formatMonthLabel(month)}. Jadwal dibuat sebagai draf dan data bulan tujuan yang sudah terisi tidak akan ditimpa.`}
+        confirmLabel="Buat Jadwal"
+        cancelLabel="Batal"
+        confirmTone="primary"
+        icon="calendar"
+        loading={Boolean(busyAction)}
+        onConfirm={confirmContinue}
+        onCancel={() => { if (!busyAction) setContinueTarget(null) }}
+      />
 
       <ConfirmationDialog
         open={Boolean(finalizeTarget)}

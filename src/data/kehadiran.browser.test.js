@@ -180,6 +180,11 @@ export const publishKehadiranSchedule = async (args) => {
   return { status: group.schedule.status, revision: group.schedule.revision, published_at: group.schedule.published_at, needs_review: review }
 }
 
+export const continueKehadiranSchedule = async (args) => {
+  pushCall('continueKehadiranSchedule', args)
+  throw new Error('Jadwal bulan tujuan sudah berisi data dan tidak akan ditimpa.')
+}
+
 export const finalizeKehadiranAttendance = async (args) => {
   pushCall('finalizeKehadiranAttendance', args)
   const group = findGroup(args.groupKey)
@@ -386,6 +391,12 @@ try {
   // 1. Tab awal Jadwal; pergantian bulan selalu memuat periode yang dipilih.
   assert.equal(await page.getByRole('tab', { name: 'Jadwal' }).getAttribute('aria-selected'), 'true')
   assert.equal(await page.locator('.kh-plan-table').count(), 3)
+  assert.equal(await page.getByRole('button', { name: 'Buat dari Bulan Sebelumnya', exact: true }).count(), 1)
+  await page.getByRole('button', { name: 'Buat dari Bulan Sebelumnya', exact: true }).click()
+  const continueDialog = page.getByRole('dialog', { name: 'Buat jadwal dari bulan sebelumnya?' })
+  await continueDialog.waitFor()
+  assert.match(await continueDialog.innerText(), /Jadwal dibuat sebagai draf/i)
+  await continueDialog.getByRole('button', { name: 'Batal', exact: true }).click()
   await chooseDropdown('Pilih bulan', 'Desember 2026')
   await page.locator('.kh-plan-table').first().waitFor()
   assert.match(await page.locator('.kh-plan-table .kh-month-row').first().innerText(), /^BULAN DESEMBER 2026$/i)

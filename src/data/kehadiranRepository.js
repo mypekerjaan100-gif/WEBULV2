@@ -52,6 +52,14 @@ export const publishKehadiranSchedule = ({ contractId, up3Id, month, groupKey, e
   p_expected_revision: expectedRevision,
 })
 
+export const continueKehadiranSchedule = ({ contractId, up3Id, month, groupKey, expectedRevision }) => rpc('kehadiran_continue_schedule', {
+  p_contract_id: contractId,
+  p_up3_id: up3Id,
+  p_month: `${month}-01`,
+  p_group_key: groupKey,
+  p_expected_revision: expectedRevision,
+})
+
 export const finalizeKehadiranAttendance = ({ contractId, up3Id, month, groupKey, expectedRevision }) => rpc('kehadiran_finalize_attendance', {
   p_contract_id: contractId,
   p_up3_id: up3Id,
