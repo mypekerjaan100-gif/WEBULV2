@@ -165,10 +165,24 @@ function recordIsExpired(record) {
     && new Date(record.revisionDeadlineAt) < new Date()
 }
 
+function recordIsExpiredInitialDraft(record) {
+  if (!record || record.status !== 'CLOSED') return false
+  if (record.type === 'WORK') {
+    return record.entryStatus === 'DRAFT'
+      && !record.submittedAt
+      && recordClosureReason(record) === 'EXPIRED'
+  }
+  return record.closureReason === 'EXPIRED'
+    && !record.submittedAt
+    && Number(record.rejectionCount ?? 0) === 0
+}
+
 function recordReviewStatus(record) {
-  return record?.type === 'WORK'
-    ? record.entryStatus ?? record.status
-    : record?.status
+  if (record?.type !== 'WORK') return record?.status
+  // Aktivitas CLOSED yang masih membawa entry DRAFT adalah draf lama yang
+  // sudah ditutup server; jangan tampilkan sebagai draf yang bisa diedit.
+  if (record.status === 'CLOSED' && record.entryStatus === 'DRAFT') return 'CLOSED'
+  return record.entryStatus ?? record.status
 }
 
 const initialDraft = (periodMonth) => ({
@@ -708,6 +722,7 @@ export default function SLALembur({
   const initialDeadlinePassed = Boolean(!isRevision && initialDeadline && initialDeadline.getTime() < deadlineClock)
   const deadlineUnavailable = Boolean(!isRevision && draft.date && !deadlineReady)
   const submitting = isSubmitting || deadlineUnavailable
+  const activeInitialExpired = recordReviewStatus(activeRecord) === 'DRAFT' && initialDeadlinePassed
   const activeRevisionExpired = isRevision && recordIsExpired(activeRecord)
   const activeHasApproved = activeRecords.some((entry) => recordReviewStatus(entry) === 'APPROVED')
   const activeRevisionRecord = activeRevisionEntryId
@@ -721,10 +736,7 @@ export default function SLALembur({
     (record) => recordReviewStatus(record) === 'CORRECTION_REQUIRED' && !recordIsExpired(record),
   )
   const periodRevisionCount = periodRevisionRecords.length
-  // Draf dengan tanggal lama yang melewati batas tetap dapat dibuka agar
-  // tanggalnya bisa diganti. Simpan/Ajukan tetap dikunci oleh
-  // initialDeadlinePassed sampai tanggal baru lolos verifikasi server.
-  const formReadOnly = activeRevisionExpired
+  const formReadOnly = activeInitialExpired || activeRevisionExpired
   const isEvidenceOnlyRevision = Boolean(isPartialApprovalRevision)
   // Model evidence per peserta: aktivitas V2, atau draft pekerjaan baru
   // (selalu tersimpan sebagai V2). Revisi selalu berbasis entry.
@@ -1708,8 +1720,8 @@ export default function SLALembur({
 
   function friendlySaveError(message, fallback) {
     const text = String(message ?? '')
-    if (/only draft replacement overtime can be changed|only draft or revision replacement/i.test(text)) {
-      return 'Data sudah berubah status. Muat ulang daftar lembur lalu buka kembali revisinya.'
+    if (/only draft replacement overtime can be changed|only draft or revision replacement|only draft or revision work overtime can be changed/i.test(text)) {
+      return 'Data sudah berubah status. Muat ulang daftar lembur lalu buka kembali draf atau revisinya.'
     }
     if (/revision deadline has expired|batas revisi telah lewat/i.test(text)) {
       return 'Batas revisi telah lewat. Transaksi Lembur sudah kedaluwarsa.'
@@ -1916,17 +1928,23 @@ export default function SLALembur({
     if (!canMutate) return false
     if (!officeRecordGuard(record)) return false
     return ['DRAFT', 'SUBMITTED', 'CORRECTION_REQUIRED'].includes(recordReviewStatus(record))
+      || recordIsExpiredInitialDraft(record)
   }
 
   const handleDelete = async () => {
     if ((!isSuperAdmin && !canMutate) || !deleteTarget) return
     const reason = deleteReason.trim()
     if (!reason) { setDeleteError('Alasan hapus wajib diisi.'); return }
+    const deletingExpiredDraft = recordIsExpiredInitialDraft(deleteTarget)
     setDeleteBusy(true)
     setDeleteError('')
     try {
       let storageCleanupFailed = false
-      if (deleteTarget.entryId) {
+      if (deletingExpiredDraft) {
+        // Draf kedaluwarsa dihapus sebagai satu aktivitas agar seluruh peserta
+        // dan evidence tidak menyisakan batch CLOSED parsial.
+        await softDeleteOvertimeActivity(deleteTarget.id, reason)
+      } else if (deleteTarget.entryId) {
         // Kumpulkan file khusus peserta ini dahulu (semua status, termasuk
         // PENDING); evidence bersama/milik peserta lain tidak ikut.
         let storagePaths = []
@@ -1960,7 +1978,9 @@ export default function SLALembur({
       setDeleteReason('')
       showToast(storageCleanupFailed
         ? `${deletedName}Data dihapus, tetapi sebagian file evidence gagal dibersihkan dari Storage.`
-        : `${deletedName}Data Lembur berhasil dihapus.`, 'success')
+        : deletingExpiredDraft
+          ? 'Draf Lembur kedaluwarsa berhasil dihapus.'
+          : `${deletedName}Data Lembur berhasil dihapus.`, 'success')
       await onRefresh?.()
     } catch (error) {
       setDeleteError(friendlyDeleteError(error?.message))
@@ -2498,6 +2518,10 @@ export default function SLALembur({
 
   const deleteParticipantName = deleteTarget?.participantName || '-'
   const deleteTotal = Number(deleteTarget?.total ?? 0)
+  const deleteIsExpiredDraft = Boolean(deleteTarget && recordIsExpiredInitialDraft(deleteTarget))
+  const deleteDraftParticipantCount = deleteIsExpiredDraft
+    ? records.filter((record) => record.id === deleteTarget.id).length
+    : 0
 
   return (
     <section className="sla-module-panel lembur-l2">
@@ -2640,7 +2664,7 @@ export default function SLALembur({
                           <Alert tone="danger" title="Batas pengajuan tidak dapat diverifikasi" className="lembur-deadline-card">{deadlineLoadError} <button type="button" className="sla-btn" onClick={() => setDeadlineReloadToken((value) => value + 1)}>Coba lagi</button></Alert>
                         )}
                         {draft.date && !isRevision && deadlineReady && (initialDeadlinePassed ? (
-                          <Alert tone="danger" title="Batas pengajuan telah lewat" className="lembur-deadline-card">{initialDeadlineMessage(draft.date, deadlineInfo)} Ubah Tanggal Lembur ke tanggal yang masih dalam batas H+{deadlineInfo.effectiveSubmissionDays}. Data lain tetap tersimpan di draf.</Alert>
+                          <Alert tone="danger" title="Batas pengajuan telah lewat" className="lembur-deadline-card">{initialDeadlineMessage(draft.date, deadlineInfo)} Pilih tanggal yang masih dalam batas H+{deadlineInfo.effectiveSubmissionDays}.</Alert>
                         ) : <Alert tone="info" className="lembur-deadline-helper">Batas pengajuan H+{deadlineInfo.effectiveSubmissionDays}: {formatPontianakDate(initialDeadline)}, pukul 23:59 WITA{deadlineInfo.temporaryIsActive ? ' · toleransi sementara aktif' : ''}</Alert>)}
                        {activeRevisionExpired && <Alert tone="danger" title="Batas revisi telah lewat" className="lembur-deadline-card">Transaksi Lembur sudah kedaluwarsa.</Alert>}
                   </div>
@@ -3008,7 +3032,7 @@ export default function SLALembur({
                            {canMutate && canEdit && !isExpired && <Button variant="secondary" size="small" disabled={isSubmitting} onClick={()=>editDraft(record)}>{recordReviewStatus(record) === 'CORRECTION_REQUIRED' ? 'Revisi Pengajuan' : 'Lanjutkan Draft'}</Button>}
                             {canCorrectRecord(record) && <Button variant="secondary" size="small" disabled={timeCorrectBusy} onClick={()=>openTimeCorrection(record)}>Koreksi</Button>}
                             <Button variant="secondary" size="small" onClick={()=>openDetail(record)}>Lihat Detail</Button>
-                            {canDeleteRecord(record) && <Button variant="danger" size="small" disabled={deleteBusy} onClick={()=>{setDeleteTarget(record);setDeleteReason('');setDeleteError('')}}>Hapus Peserta</Button>}
+                            {canDeleteRecord(record) && <Button variant="danger" size="small" disabled={deleteBusy} onClick={()=>{setDeleteTarget(record);setDeleteReason('');setDeleteError('')}}>{recordIsExpiredInitialDraft(record) ? 'Hapus Draft' : 'Hapus Peserta'}</Button>}
                         </div>
                       </td>
                     </tr>
@@ -3020,9 +3044,13 @@ export default function SLALembur({
           {(isSuperAdmin || canMutate) && deleteTarget && (
             <div className="rekap-detail-overlay" onClick={()=>{if(!deleteBusy){setDeleteTarget(null);setDeleteReason('');setDeleteError('')}}}>
               <div className="rekap-detail-modal lembur-delete-modal" role="dialog" aria-modal="true" aria-labelledby="lembur-delete-title" onClick={event=>event.stopPropagation()}>
-                <div className="lembur-delete-header"><div><span className="lembur-kicker">{isSuperAdmin ? 'SUPER ADMIN' : (deleteTarget?.unitId === up3Id ? 'ADMIN UP3' : 'ADMIN ULP')}</span><h2 id="lembur-delete-title">Hapus Peserta Lembur</h2></div><IconButton label="Tutup" className="lembur-icon-button" disabled={deleteBusy} onClick={()=>{setDeleteTarget(null);setDeleteReason('');setDeleteError('')}}><Icon name="close" size={17} /></IconButton></div>
-                <Alert tone="danger" title="Konfirmasi hapus peserta">Hanya peserta ini yang dihapus dari Rekap Lembur normal. Peserta lain dalam batch tidak berubah; audit tetap tersimpan.</Alert>
-                <dl className="lembur-delete-summary"><div><dt>Jenis</dt><dd>{jenisLabel(deleteTarget)}</dd></div><div><dt>Tanggal</dt><dd>{deleteTarget.date}</dd></div><div><dt>Peserta</dt><dd>{deleteParticipantName}</dd></div><div><dt>Total</dt><dd>Rp {formatRp(deleteTotal)}</dd></div><div><dt>Keterangan</dt><dd>{deleteTarget.description}</dd></div></dl>
+                <div className="lembur-delete-header"><div><span className="lembur-kicker">{isSuperAdmin ? 'SUPER ADMIN' : (deleteTarget?.unitId === up3Id ? 'ADMIN UP3' : 'ADMIN ULP')}</span><h2 id="lembur-delete-title">{deleteIsExpiredDraft ? 'Hapus Draft Lembur' : 'Hapus Peserta Lembur'}</h2></div><IconButton label="Tutup" className="lembur-icon-button" disabled={deleteBusy} onClick={()=>{setDeleteTarget(null);setDeleteReason('');setDeleteError('')}}><Icon name="close" size={17} /></IconButton></div>
+                {deleteIsExpiredDraft ? (
+                  <Alert tone="danger" title="Konfirmasi hapus draf">Draf kedaluwarsa ini beserta seluruh peserta di dalamnya akan dihapus dari Rekap Lembur. Riwayat audit tetap tersimpan.</Alert>
+                ) : (
+                  <Alert tone="danger" title="Konfirmasi hapus peserta">Hanya peserta ini yang dihapus dari Rekap Lembur normal. Peserta lain dalam batch tidak berubah; audit tetap tersimpan.</Alert>
+                )}
+                <dl className="lembur-delete-summary"><div><dt>Jenis</dt><dd>{jenisLabel(deleteTarget)}</dd></div><div><dt>Tanggal</dt><dd>{deleteTarget.date}</dd></div><div><dt>Peserta</dt><dd>{deleteIsExpiredDraft ? `Seluruh peserta draf (${deleteDraftParticipantCount})` : deleteParticipantName}</dd></div><div><dt>Total</dt><dd>Rp {formatRp(deleteTotal)}</dd></div><div><dt>Keterangan</dt><dd>{deleteTarget.description}</dd></div></dl>
                 <label className="sla-context-field"><span className="sla-context-label">Alasan Hapus *</span><textarea className="sla-context-select" rows={3} value={deleteReason} disabled={deleteBusy} onChange={event=>{setDeleteReason(event.target.value);setDeleteError('')}} placeholder="Jelaskan alasan penghapusan data Lembur" /></label>
                 {deleteError && <Alert tone="danger">{deleteError}</Alert>}
                 <div className="lembur-delete-actions"><Button variant="ghost" disabled={deleteBusy} onClick={()=>{setDeleteTarget(null);setDeleteReason('');setDeleteError('')}}>Batal</Button><Button variant="danger" disabled={deleteBusy||!deleteReason.trim()} onClick={handleDelete}>{deleteBusy?'Menghapus...':'Hapus Data'}</Button></div>

@@ -868,9 +868,9 @@ export default function SLAPelayananTeknikPage({
     setLemburLoadError('')
     if (!options.background) setLemburRecords([])
     try {
-      // Kedaluwarsa draft tidak menghambat daftar; kegagalannya diabaikan.
+      // Sinkronkan draf yang melewati batas sebelum daftar ditampilkan.
       if (canMutateLembur) {
-        expireInitialOvertimeDrafts({
+        await expireInitialOvertimeDrafts({
           contractId: orgMap.contractUuid,
           up3Id: orgMap.up3Uuid,
           unitId: lemburUnitUuid,
