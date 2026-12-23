@@ -185,6 +185,21 @@ export const continueKehadiranSchedule = async (args) => {
   throw new Error('Jadwal bulan tujuan sudah berisi data dan tidak akan ditimpa.')
 }
 
+export const setKehadiranScheduleRowOrder = async (args) => {
+  pushCall('setKehadiranScheduleRowOrder', args)
+  const group = findGroup(args.groupKey)
+  const revision = Number(group.schedule_row_order_revision || 0)
+  if (args.expectedRevision !== revision) throw conflict('Urutan Jadwal berubah di sesi lain. Muat ulang data terbaru.')
+  group.schedule_row_order = [...args.employeeIds]
+  group.schedule_row_order_revision = revision + 1
+  syncState()
+  return {
+    revision: group.schedule_row_order_revision,
+    employee_ids: group.schedule_row_order,
+    changed: true,
+  }
+}
+
 export const finalizeKehadiranAttendance = async (args) => {
   pushCall('finalizeKehadiranAttendance', args)
   const group = findGroup(args.groupKey)
@@ -397,6 +412,17 @@ try {
   await continueDialog.waitFor()
   assert.match(await continueDialog.innerText(), /Jadwal dibuat sebagai draf/i)
   await continueDialog.getByRole('button', { name: 'Batal', exact: true }).click()
+  await chooseDropdown('Pilih kelompok', 'Operator Base Station')
+  await page.getByRole('button', { name: 'Atur Urutan', exact: true }).click()
+  const rowOrderDialog = page.getByRole('dialog', { name: /Atur Urutan Pegawai/ })
+  await rowOrderDialog.waitFor()
+  await rowOrderDialog.getByRole('button', { name: 'Turunkan Petugas Satu', exact: true }).click()
+  await rowOrderDialog.getByRole('button', { name: 'Simpan Urutan', exact: true }).click()
+  await page.getByText('Urutan pegawai Jadwal Operator Base Station berhasil disimpan.', { exact: true }).waitFor()
+  assert.equal((await page.locator('.kh-plan-table tbody .kh-name').first().innerText()).trim(), 'Petugas Dua')
+  await page.getByRole('tab', { name: 'Absensi' }).click()
+  assert.equal((await page.locator('.kh-attendance-table tbody .kh-name').first().innerText()).trim(), 'Petugas Satu')
+  await page.getByRole('tab', { name: 'Jadwal' }).click()
   await chooseDropdown('Pilih bulan', 'Desember 2026')
   await page.locator('.kh-plan-table').first().waitFor()
   assert.match(await page.locator('.kh-plan-table .kh-month-row').first().innerText(), /^BULAN DESEMBER 2026$/i)

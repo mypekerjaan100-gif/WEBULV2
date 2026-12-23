@@ -19,6 +19,7 @@ import {
   formatMonthLabel,
   formatWorkLocation,
   monthDayHeaders,
+  orderScheduleRows,
   summarizeKhkRows,
   visibleGroupsForAccess,
   workdayCount,
@@ -32,6 +33,7 @@ import {
   reopenKehadiranAttendance,
   saveKehadiranCell,
   setKehadiranScheduleLocation,
+  setKehadiranScheduleRowOrder,
   setKehadiranShiftHours,
   setKehadiranStdDays,
 } from '../../data/kehadiranRepository.js'
@@ -235,7 +237,8 @@ const AttendanceGroupTable = memo(function AttendanceGroupTable({
   group, mode, days, monthLabel, editable, query, onOpenEditor, onOpenLocationEditor,
 }) {
   const isPlan = mode === 'plan'
-  const rows = filterGroupRows(group, query)
+  const sourceRows = isPlan ? orderScheduleRows(group.rows ?? [], group.scheduleRowOrder) : group.rows
+  const rows = filterGroupRows({ ...group, rows: sourceRows }, query)
   const metaCols = 7
   const gapCols = isPlan ? 0 : 1
   const replacementCols = isPlan ? 0 : days.length
@@ -333,13 +336,13 @@ const AttendanceGroupTable = memo(function AttendanceGroupTable({
         </tr>
       </thead>
       <tbody>
-        {rows.map((row) => {
+        {rows.map((row, rowIndex) => {
           const daily = isPlan ? row.plan : row.attendance
           const kind = isPlan ? 'plan' : 'attendance'
           return (
             <tr key={row.id} className={row.spanRows === 0 ? 'kh-continuation-row' : undefined}>
               {row.spanRows > 0 && (
-                <td rowSpan={row.spanRows} className="kh-stick kh-stick-1 kh-no">{row.no}</td>
+                <td rowSpan={row.spanRows} className="kh-stick kh-stick-1 kh-no">{isPlan ? rowIndex + 1 : row.no}</td>
               )}
               <td className="kh-stick kh-stick-2 kh-unit-code">{row.unitCode}</td>
               <td className="kh-stick kh-stick-3 kh-name">{row.name}</td>
@@ -470,7 +473,7 @@ function KhkTable({ rows, monthLabel, canEditShift, onShiftChange, busy }) {
   )
 }
 
-function GroupActionBar({ group, tab, editable, busy, onContinue, onPublish, onFinalize, onReopen, onClearReview }) {
+function GroupActionBar({ group, tab, editable, busy, onReorder, onContinue, onPublish, onFinalize, onReopen, onClearReview }) {
   const isPlan = tab === 'jadwal'
   const published = group.scheduleStatus === 'PUBLISHED'
   const finalized = group.attendanceStatus === 'FINAL'
@@ -488,6 +491,16 @@ function GroupActionBar({ group, tab, editable, busy, onContinue, onPublish, onF
             <span className={`kh-status-pill ${published ? 'is-success' : 'is-neutral'}`}>
               {published ? 'Jadwal terbit' : 'Draf jadwal'}
             </span>
+            {editable && group.rows.length > 1 && (
+              <button
+                type="button"
+                className="kh-action-button"
+                disabled={busy}
+                onClick={() => onReorder(group)}
+              >
+                <Icon name="list" size={14} /> Atur Urutan
+              </button>
+            )}
             {editable && !published && !hasScheduleCells && (
               <button
                 type="button"
@@ -785,6 +798,7 @@ export default function KehadiranReport({
   const [notice, setNotice] = useState(null)
   const [finalizeTarget, setFinalizeTarget] = useState(null)
   const [continueTarget, setContinueTarget] = useState(null)
+  const [rowOrderTarget, setRowOrderTarget] = useState(null)
   const [reopenTarget, setReopenTarget] = useState(null)
   const [reopenReason, setReopenReason] = useState('')
   const [exporting, setExporting] = useState(false)
@@ -818,6 +832,7 @@ export default function KehadiranReport({
     setLoadError('')
     setEditor(null)
     setLocationEditor(null)
+    setRowOrderTarget(null)
     getKehadiranMonth({ contractId, up3Id, month })
       .then((payload) => {
         if (cancelled) return
@@ -1089,6 +1104,48 @@ export default function KehadiranReport({
     setNotice({ tone: 'success', message: `Jadwal ${group.shortTitle} berhasil diterbitkan.` })
   })
 
+  const openRowOrder = (group) => {
+    const orderedRows = orderScheduleRows(group.rows, group.scheduleRowOrder)
+    setRowOrderTarget({
+      groupId: group.id,
+      shortTitle: group.shortTitle,
+      employeeIds: orderedRows.map((row) => row.id),
+    })
+  }
+  const moveRowOrder = (employeeId, offset) => {
+    setRowOrderTarget((current) => {
+      if (!current) return current
+      const index = current.employeeIds.indexOf(employeeId)
+      const targetIndex = index + offset
+      if (index < 0 || targetIndex < 0 || targetIndex >= current.employeeIds.length) return current
+      const employeeIds = [...current.employeeIds]
+      ;[employeeIds[index], employeeIds[targetIndex]] = [employeeIds[targetIndex], employeeIds[index]]
+      return { ...current, employeeIds }
+    })
+  }
+  const saveRowOrder = async () => {
+    const target = rowOrderTarget
+    const group = groups.find((item) => item.id === target?.groupId)
+    if (!target || !group) return
+    await runGroupAction(`row-order:${group.id}`, async () => {
+      const response = await setKehadiranScheduleRowOrder({
+        contractId,
+        up3Id,
+        month,
+        groupKey: group.id,
+        employeeIds: target.employeeIds,
+        expectedRevision: group.scheduleRowOrderRevision,
+      })
+      patchGroup(group.id, (current) => ({
+        ...current,
+        scheduleRowOrder: response.employee_ids ?? target.employeeIds,
+        scheduleRowOrderRevision: Number(response.revision ?? current.scheduleRowOrderRevision),
+      }))
+      setRowOrderTarget(null)
+      setNotice({ tone: 'success', message: `Urutan pegawai Jadwal ${group.shortTitle} berhasil disimpan.` })
+    })
+  }
+
   const askContinue = (group) => setContinueTarget(group)
   const confirmContinue = async () => {
     const group = continueTarget
@@ -1251,7 +1308,10 @@ export default function KehadiranReport({
       const XLSX = spreadsheetModule.default || spreadsheetModule
       const { buildKehadiranWorkbook } = await import('../../data/kehadiranExcel.js')
       const exportGroups = scopedGroups
-        .map((group) => ({ ...group, rows: filterGroupRows(group, query) }))
+        .map((group) => {
+          const rows = tab === 'jadwal' ? orderScheduleRows(group.rows, group.scheduleRowOrder) : group.rows
+          return { ...group, rows: filterGroupRows({ ...group, rows }, query) }
+        })
         .filter((group) => group.rows.length > 0)
       const { workbook, filename } = buildKehadiranWorkbook(XLSX, {
         tab,
@@ -1280,6 +1340,10 @@ export default function KehadiranReport({
     [displayGroups, query],
   )
   const totalKhkPeople = khkSummary.people
+  const rowOrderGroup = rowOrderTarget ? groups.find((group) => group.id === rowOrderTarget.groupId) : null
+  const rowOrderRows = rowOrderTarget
+    ? rowOrderTarget.employeeIds.map((employeeId) => rowOrderGroup?.rows.find((row) => row.id === employeeId)).filter(Boolean)
+    : []
   const sheetFileLabel = tab === 'jadwal' ? 'Jadwal Piket' : tab === 'absensi' ? '11. ABSENSI' : '11. FORM KHK'
   const sheetMetaLabel = tab === 'khk'
     ? `${totalKhkPeople} petugas · ${formatMonthLabel(month)}`
@@ -1511,6 +1575,7 @@ export default function KehadiranReport({
                   tab={tab}
                   editable={editableBase}
                   busy={isBusy}
+                  onReorder={openRowOrder}
                   onContinue={askContinue}
                   onPublish={handlePublish}
                   onFinalize={askFinalize}
@@ -1576,6 +1641,56 @@ export default function KehadiranReport({
           onClose={closeLocationEditor}
         />
       )}
+
+      <Modal
+        open={Boolean(rowOrderTarget)}
+        title={`Atur Urutan Pegawai · ${rowOrderTarget?.shortTitle || ''}`}
+        size="small"
+        closeOnBackdrop={!busyAction}
+        dismissDisabled={Boolean(busyAction)}
+        onClose={() => { if (!busyAction) setRowOrderTarget(null) }}
+        footer={(
+          <>
+            <Button variant="secondary" disabled={Boolean(busyAction)} onClick={() => setRowOrderTarget(null)}>Batal</Button>
+            <Button variant="primary" disabled={Boolean(busyAction) || rowOrderRows.length < 2} onClick={saveRowOrder}>
+              {busyAction ? 'Menyimpan...' : 'Simpan Urutan'}
+            </Button>
+          </>
+        )}
+      >
+        <p className="kh-modal-help">
+          Urutan ini hanya berlaku pada tab Jadwal untuk kelompok dan bulan yang dipilih. Absensi dan KHK tidak berubah.
+        </p>
+        <div className="kh-row-order-list" aria-label="Urutan pegawai Jadwal">
+          {rowOrderRows.map((row, index) => (
+            <div className="kh-row-order-item" key={row.id}>
+              <span className="kh-row-order-number">{index + 1}</span>
+              <span className="kh-row-order-person">
+                <strong>{row.name}</strong>
+                <small>{row.nip}</small>
+              </span>
+              <span className="kh-row-order-actions">
+                <button
+                  type="button"
+                  aria-label={`Naikkan ${row.name}`}
+                  disabled={Boolean(busyAction) || index === 0}
+                  onClick={() => moveRowOrder(row.id, -1)}
+                >
+                  <Icon name="arrow-up" size={15} />
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Turunkan ${row.name}`}
+                  disabled={Boolean(busyAction) || index === rowOrderRows.length - 1}
+                  onClick={() => moveRowOrder(row.id, 1)}
+                >
+                  <Icon name="arrow-down" size={15} />
+                </button>
+              </span>
+            </div>
+          ))}
+        </div>
+      </Modal>
 
       <ConfirmationDialog
         open={Boolean(continueTarget)}

@@ -9,6 +9,7 @@ import {
   formatMonthLabel,
   formatWorkLocation,
   monthDayHeaders,
+  orderScheduleRows,
   overtimePaidHours,
   summarizeKhkRows,
   visibleGroupsForAccess,
@@ -138,6 +139,8 @@ assert.equal(mapped.groups[0].rows[0].workLocation, 'Base Station Singkawang')
 assert.equal(mapped.groups[0].rows[0].workLocationId, 'loc-bs')
 assert.equal(mapped.groups[0].rows[0].workLocationSource, 'OVERRIDE')
 assert.equal(mapped.groups[0].rows[0].workLocationRevision, 2)
+assert.deepEqual(mapped.groups[0].scheduleRowOrder, [])
+assert.equal(mapped.groups[0].scheduleRowOrderRevision, 0)
 assert.equal(mapped.groups[0].rows[0].masterWorkLocation, 'UP3 Singkawang')
 assert.deepEqual(mapped.groups[0].locationOptions.map((option) => option.label), ['UP3 Singkawang', 'Base Station Singkawang'])
 const khkRows = computeGroupKhkRows(mapped.groups[0])
@@ -167,5 +170,10 @@ assert.ok(filterGroupRows(mapped.groups[0], 'NIP-001').some((row) => row.name ==
 assert.ok(filterGroupRows(mapped.groups[0], 'base station').some((row) => row.name === 'Petugas Contoh'))
 assert.equal(filterGroupRows(mapped.groups[0], 'tidak-ada').length, 0)
 assert.ok(filterKhkRows(khkRows, 'contoh').length === 1)
+
+// Urutan khusus Jadwal tidak mengubah array sumber yang dipakai Absensi/KHK.
+const originalRows = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]
+assert.deepEqual(orderScheduleRows(originalRows, ['c', 'a', 'b']).map((row) => row.id), ['c', 'a', 'b'])
+assert.deepEqual(originalRows.map((row) => row.id), ['a', 'b', 'c'])
 
 console.log('Kehadiran domain: formulas, RPC payload mapping, access scope, and KHK passed.')

@@ -60,6 +60,22 @@ export const continueKehadiranSchedule = ({ contractId, up3Id, month, groupKey, 
   p_expected_revision: expectedRevision,
 })
 
+export const setKehadiranScheduleRowOrder = ({
+  contractId,
+  up3Id,
+  month,
+  groupKey,
+  employeeIds,
+  expectedRevision,
+}) => rpc('kehadiran_set_schedule_row_order', {
+  p_contract_id: contractId,
+  p_up3_id: up3Id,
+  p_month: `${month}-01`,
+  p_group_key: groupKey,
+  p_employee_ids: employeeIds,
+  p_expected_revision: expectedRevision,
+})
+
 export const finalizeKehadiranAttendance = ({ contractId, up3Id, month, groupKey, expectedRevision }) => rpc('kehadiran_finalize_attendance', {
   p_contract_id: contractId,
   p_up3_id: up3Id,

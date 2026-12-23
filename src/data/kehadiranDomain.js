@@ -277,6 +277,8 @@ export function buildKehadiranGroupsFromPayload(payload = {}) {
       scheduleRevision: Number(group.schedule?.revision ?? 0),
       scheduleExists: group.schedule?.exists === true,
       schedulePublishedAt: group.schedule?.published_at ?? null,
+      scheduleRowOrder: Array.isArray(group.schedule_row_order) ? group.schedule_row_order : [],
+      scheduleRowOrderRevision: Number(group.schedule_row_order_revision ?? 0),
       attendanceStatus: group.attendance?.status ?? 'DRAFT',
       attendanceRevision: Number(group.attendance?.revision ?? 0),
       attendanceExists: group.attendance?.exists === true,
@@ -330,6 +332,19 @@ export function filterGroupRows(group, query = '') {
     || row.workLocation.toLowerCase().includes(needle)
     || row.unitCode.toLowerCase().includes(needle)
   ))
+}
+
+export function orderScheduleRows(rows, employeeIds = []) {
+  if (!Array.isArray(employeeIds) || employeeIds.length === 0) return rows
+  const rank = new Map(employeeIds.map((employeeId, index) => [employeeId, index]))
+  return [...rows].sort((left, right) => {
+    const leftRank = rank.get(left.id)
+    const rightRank = rank.get(right.id)
+    if (leftRank == null && rightRank == null) return 0
+    if (leftRank == null) return 1
+    if (rightRank == null) return -1
+    return leftRank - rightRank
+  })
 }
 
 export function filterKhkRows(rows, query = '') {
