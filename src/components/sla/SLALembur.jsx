@@ -742,6 +742,9 @@ export default function SLALembur({
   // (selalu tersimpan sebagai V2). Revisi selalu berbasis entry.
   const isV2Work = Boolean(isWork && (evidenceMode === 'PARTICIPANT_V2' || !activeActivityId))
   const isEntryRevision = Boolean(isWork && (activeRevisionEntryId ?? activeRevisionRecord))
+  const canReplaceAdministrationEmployee = isAdministrasi && isEntryRevision
+    && isRevision && canMutate && !formReadOnly && activeRecords.length === 1
+    && officeRecordGuard(activeRecord) && (!isAdminUlp || activeRecord?.unitId === unitId)
   const correctionEntryId = activeRevisionEntryIdRef.current ?? activeRevisionEntryId
   // Revisi V2 mengunci baris peserta lain; hanya peserta yang ditolak yang
   // dapat diubah jamnya. Server juga menolak perubahan jam APPROVED/SUBMITTED.
@@ -1327,9 +1330,8 @@ export default function SLALembur({
     return result.activityId
   }
 
-  // Jalur revisi satu peserta: hanya jam target dari form; tanggal baru
-  // berlaku untuk seluruh batch; jam peserta lain diturunkan server dari
-  // data tersimpan sehingga tidak ikut berubah.
+  // Tanggal baru berlaku untuk seluruh batch; jam peserta lain diturunkan
+  // server dari data tersimpan. Hanya Administrasi dapat mengganti pegawai.
   const persistRevision = async () => {
     const revisionId = activeRevisionEntryIdRef.current ?? activeRevisionEntryId
     if (!activeActivityId || !revisionId) throw new Error('Peserta revisi tidak ditemukan.')
@@ -1339,6 +1341,9 @@ export default function SLALembur({
     const targetPart = (draft.participants ?? []).find((item) => item.employeeId && item.employeeId === revisionEmployee)
       ?? draft.participants[0]
     if (!targetPart) throw new Error('Peserta revisi tidak ditemukan.')
+    const replacementEmployeeId = canReplaceAdministrationEmployee && targetPart.employeeId !== revisionEmployee
+      ? targetPart.employeeId
+      : null
     const targetRange = buildPontianakRange(draft.date, targetPart.startTime, targetPart.endTime)
     if (!targetRange || targetRange.durationMinutes < 1) throw new Error('Jam peserta revisi tidak valid.')
     const originalDate = activeRecords[0]?.date ?? draft.date
@@ -1352,6 +1357,13 @@ export default function SLALembur({
       )
       if (!confirmed) return null
     }
+    if (replacementEmployeeId) {
+      const nextName = employeeOptions.find((employee) => employee.id === replacementEmployeeId)?.name
+      if (!nextName) throw new Error('Pilih pegawai pengganti dari daftar pegawai yang tersedia.')
+      if (!window.confirm(
+        `Ganti pegawai lembur dari ${revisionRecord?.participantName ?? 'peserta lama'} ke ${nextName}? Pastikan evidence sesuai dengan pegawai pengganti sebelum mengajukan ulang.`,
+      )) return null
+    }
     const { saveOvertimeWorkRevision } = await import('../../data/overtimeReplacementRepository.js')
     const activityId = await saveOvertimeWorkRevision({
       activityId: activeActivityId,
@@ -1360,6 +1372,7 @@ export default function SLALembur({
       startedAt: targetRange.startedAt,
       endedAt: targetRange.endedAt,
       expectedUpdatedAt: revisionRecord?.updatedAt ?? activeRecord?.updatedAt ?? null,
+      replacementEmployeeId,
     })
     if (!activityId) throw new Error('Revisi gagal disimpan.')
     setActiveActivityId(activityId)
@@ -1582,7 +1595,7 @@ export default function SLALembur({
         } catch (uploadError) {
           setDirty(false)
           await onRefresh?.().catch(() => {})
-          throw new Error(`Revisi tanggal/jam tersimpan, tetapi evidence gagal disimpan: ${uploadError?.message || 'coba unggah lagi.'} Jangan ajukan ulang sebelum evidence lengkap.`)
+          throw new Error(`Data revisi tersimpan, tetapi evidence gagal disimpan: ${uploadError?.message || 'coba unggah lagi.'} Jangan ajukan ulang sebelum evidence lengkap.`)
         }
         setDirty(false)
         setMessage('Revisi tersimpan — Data tersinkron.')
@@ -2679,7 +2692,21 @@ export default function SLALembur({
                     <label className="sla-context-field"><span className="sla-context-label">Jam Selesai *</span><input type="time" className={`sla-context-select${fieldInvalidClass('time')}`} value={draft.endTime} onChange={e=>updateDraft({ endTime:e.target.value })} /></label>
                     <div className="lembur-duration-compact"><span>Durasi</span><strong>{range ? formatDurationMinutes(range.durationMinutes) : '–'}</strong>{draft.endTime <= draft.startTime && <small>+1 hari</small>}</div>
                   </div>}
-                  {isAdministrasi && (()=>{ const participant=draft.participants[0]; const participantRange=buildPontianakRange(draft.date, participant?.startTime||draft.startTime, participant?.endTime||draft.endTime); return <div className="lembur-time-grid is-single"><label className="sla-context-field"><span className="sla-context-label">Pegawai Lembur *</span><select ref={fieldRef('admin-employee')} className={`sla-context-select${fieldInvalidClass('admin-employee')}`} value={participant?.employeeId || ''} disabled={employeeLoading} onChange={e=>updateParticipant(participant.tempId,{employeeId:e.target.value})}><option value="">{employeeLoading?'Memuat pegawai...':'Pilih pegawai'}</option>{employeeOptions.map(emp=> <option key={emp.id} value={emp.id}>{emp.name}</option>)}</select></label><label className="sla-context-field"><span className="sla-context-label">Jam Mulai *</span><input type="time" ref={fieldRef('admin-time')} className={`sla-context-select${fieldInvalidClass('admin-time')}`} value={participant?.startTime||draft.startTime} onChange={e=>updateParticipant(participant.tempId,{startTime:e.target.value})} /></label><label className="sla-context-field"><span className="sla-context-label">Jam Selesai *</span><input type="time" className={`sla-context-select${fieldInvalidClass('admin-time')}`} value={participant?.endTime||draft.endTime} onChange={e=>updateParticipant(participant.tempId,{endTime:e.target.value})} /></label><div className="lembur-duration-compact"><span>Durasi</span><strong>{participantRange?formatDurationMinutes(participantRange.durationMinutes):'–'}</strong>{participant?.endTime<=participant?.startTime&&<small>+1 hari</small>}</div></div>})()}
+                   {isAdministrasi && (() => {
+                     const participant = draft.participants[0]
+                     const participantRange = buildPontianakRange(draft.date, participant?.startTime || draft.startTime, participant?.endTime || draft.endTime)
+                     return <div className="lembur-time-grid is-single">
+                       <label className="sla-context-field"><span className="sla-context-label">Pegawai Lembur *</span>
+                         <select ref={fieldRef('admin-employee')} className={`sla-context-select${fieldInvalidClass('admin-employee')}`} value={participant?.employeeId || ''} disabled={employeeLoading || (isRevision && !canReplaceAdministrationEmployee)} onChange={e=>updateParticipant(participant.tempId,{employeeId:e.target.value})}>
+                           <option value="">{employeeLoading ? 'Memuat pegawai...' : 'Pilih pegawai'}</option>
+                           {employeeOptions.map(emp => <option key={emp.id} value={emp.id}>{emp.name}</option>)}
+                         </select>
+                       </label>
+                       <label className="sla-context-field"><span className="sla-context-label">Jam Mulai *</span><input type="time" ref={fieldRef('admin-time')} className={`sla-context-select${fieldInvalidClass('admin-time')}`} value={participant?.startTime || draft.startTime} onChange={e=>updateParticipant(participant.tempId,{startTime:e.target.value})} /></label>
+                       <label className="sla-context-field"><span className="sla-context-label">Jam Selesai *</span><input type="time" className={`sla-context-select${fieldInvalidClass('admin-time')}`} value={participant?.endTime || draft.endTime} onChange={e=>updateParticipant(participant.tempId,{endTime:e.target.value})} /></label>
+                       <div className="lembur-duration-compact"><span>Durasi</span><strong>{participantRange ? formatDurationMinutes(participantRange.durationMinutes) : '–'}</strong>{participant?.endTime<=participant?.startTime&&<small>+1 hari</small>}</div>
+                     </div>
+                   })()}
                    {isMultiWork && isV2Work ? (
                     <div className="lembur-member-list">
                       <div className="lembur-participants-heading"><strong>Peserta Lembur{isRevision && activeRevisionParticipantName ? ` · revisi ${activeRevisionParticipantName}` : ''}</strong><Button variant="secondary" size="small" disabled={isEvidenceOnlyRevision || (isRevision && isV2Work)} onClick={addParticipant}>+ Tambah Pegawai</Button></div>

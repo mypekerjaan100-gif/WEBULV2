@@ -41,7 +41,7 @@ const component = readFileSync(fileURLToPath(componentUrl), 'utf8')
 assert(component.includes('persistRevision'), 'Jalur simpan revisi target hilang')
 assert(component.includes('akan berubah dari'), 'Konfirmasi tanggal batch hilang')
 assert(component.includes('Jam dan evidence peserta lain tetap'), 'Penegasan isolasi hilang')
-assert(component.includes('Revisi tanggal/jam tersimpan, tetapi evidence gagal disimpan'), 'Pesan parsial DB-vs-Storage hilang')
+assert(component.includes('Data revisi tersimpan, tetapi evidence gagal disimpan'), 'Pesan parsial DB-vs-Storage hilang')
 assert(component.includes('Tanggal Lembur{isEntryRevision'), 'Label tanggal batch hilang')
 assert(component.includes('Perubahan tanggal berlaku untuk seluruh peserta batch'), 'Petunjuk tanggal batch hilang')
 

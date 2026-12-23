@@ -37,9 +37,16 @@ try {
   await page.route('**/src/lib/supabaseClient.js*', (route) => route.fulfill({
     contentType: 'application/javascript',
     body: `export const supabase = {
-      rpc: async (name) => {
+      rpc: async (name, params) => {
         window.__rpcCalls.push(name)
-        if (name === 'list_overtime_replacement_employees_l2') return { data: [{ employee_id: 'employee-1', name: 'Peserta Revisi', unit_id: 'test-ulp' }], error: null }
+        if (name === 'list_overtime_replacement_employees_l2') return { data: [
+          { employee_id: 'employee-1', name: 'Peserta Revisi', unit_id: 'test-ulp' },
+          { employee_id: 'employee-2', name: 'Pegawai Pengganti', unit_id: 'test-ulp' },
+        ], error: null }
+        if (name === 'save_overtime_administration_revision_employee' || name === 'save_overtime_work_revision_l3') {
+          window.__revisionSaves.push({ name, params })
+          return { data: params.p_activity_id, error: null }
+        }
         if (name === 'list_overtime_activity_entries' || name === 'list_overtime_evidence' || name === 'list_overtime_entry_effective_evidence') {
           return { data: [], error: null }
         }
@@ -86,7 +93,14 @@ try {
       revisionDeadlineAt: futureDeadline,
       updatedAt: futureDeadline,
     }
-    const activeRecord = { ...baseRecord, id: 'activity-revision', entryId: 'entry-revision' }
+    const activeRecord = {
+      ...baseRecord,
+      id: 'activity-revision',
+      entryId: 'entry-revision',
+      type: 'WORK',
+      workCategory: 'ADMINISTRASI',
+      entryStatus: 'CORRECTION_REQUIRED',
+    }
     const expiredRecord = {
       ...baseRecord,
       id: 'activity-expired',
@@ -96,6 +110,7 @@ try {
     }
 
     window.__rpcCalls = []
+    window.__revisionSaves = []
     window.__handledRevisionTokens = []
     const root = createRoot(document.getElementById('root'))
     root.render(React.createElement(SLALembur, {
@@ -131,8 +146,33 @@ try {
   await banner.waitFor({ state: 'visible' })
   assert.match(await banner.innerText(), /1 peserta pada periode ini dikembalikan untuk direvisi/)
   assert.doesNotMatch(await banner.innerText(), /2 peserta/)
+  const employee = form.locator('label').filter({ hasText: 'Pegawai Lembur *' }).locator('select')
+  await form.getByRole('option', { name: 'Pegawai Pengganti' }).waitFor({ state: 'attached' })
+  assert.equal(await employee.inputValue(), 'employee-1')
+  const save = form.getByRole('button', { name: 'Simpan Revisi Peserta Revisi' })
+  await save.click()
+  await page.waitForFunction(() => window.__revisionSaves.length === 1)
+  assert.equal(await page.evaluate(() => window.__revisionSaves[0].name), 'save_overtime_work_revision_l3')
+  assert.equal(await page.evaluate(() => 'p_employee_id' in window.__revisionSaves[0].params), false)
+
+  await employee.selectOption('employee-2')
+  const dismissed = page.waitForEvent('dialog').then(async (dialog) => {
+    assert.match(dialog.message(), /Peserta Revisi ke Pegawai Pengganti/)
+    await dialog.dismiss()
+  })
+  await Promise.all([save.click(), dismissed])
+  assert.equal(await page.evaluate(() => window.__revisionSaves.length), 1)
+
+  const accepted = page.waitForEvent('dialog').then((dialog) => dialog.accept())
+  await Promise.all([save.click(), accepted])
+  await page.waitForFunction(() => window.__revisionSaves.length === 2)
+  const changed = await page.evaluate(() => window.__revisionSaves[1])
+  assert.equal(changed.name, 'save_overtime_administration_revision_employee')
+  assert.equal(changed.params.p_employee_id, 'employee-2')
+  assert.equal(changed.params.p_activity_id, 'activity-revision')
+  assert.equal(changed.params.p_revision_entry_id, 'entry-revision')
   assert.deepEqual(pageErrors, [])
-  console.log('Admin ULP revision browser test passed: target form and active-period banner')
+  console.log('Admin ULP revision browser test passed: target form, active-period banner, and administrative employee replacement')
 } finally {
   await browser?.close()
   await server.close()
