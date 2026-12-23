@@ -708,7 +708,6 @@ export default function SLALembur({
   const initialDeadlinePassed = Boolean(!isRevision && initialDeadline && initialDeadline.getTime() < deadlineClock)
   const deadlineUnavailable = Boolean(!isRevision && draft.date && !deadlineReady)
   const submitting = isSubmitting || deadlineUnavailable
-  const activeInitialExpired = recordReviewStatus(activeRecord) === 'DRAFT' && initialDeadlinePassed
   const activeRevisionExpired = isRevision && recordIsExpired(activeRecord)
   const activeHasApproved = activeRecords.some((entry) => recordReviewStatus(entry) === 'APPROVED')
   const activeRevisionRecord = activeRevisionEntryId
@@ -722,7 +721,10 @@ export default function SLALembur({
     (record) => recordReviewStatus(record) === 'CORRECTION_REQUIRED' && !recordIsExpired(record),
   )
   const periodRevisionCount = periodRevisionRecords.length
-  const formReadOnly = activeInitialExpired || activeRevisionExpired
+  // Draf dengan tanggal lama yang melewati batas tetap dapat dibuka agar
+  // tanggalnya bisa diganti. Simpan/Ajukan tetap dikunci oleh
+  // initialDeadlinePassed sampai tanggal baru lolos verifikasi server.
+  const formReadOnly = activeRevisionExpired
   const isEvidenceOnlyRevision = Boolean(isPartialApprovalRevision)
   // Model evidence per peserta: aktivitas V2, atau draft pekerjaan baru
   // (selalu tersimpan sebagai V2). Revisi selalu berbasis entry.
@@ -2638,7 +2640,7 @@ export default function SLALembur({
                           <Alert tone="danger" title="Batas pengajuan tidak dapat diverifikasi" className="lembur-deadline-card">{deadlineLoadError} <button type="button" className="sla-btn" onClick={() => setDeadlineReloadToken((value) => value + 1)}>Coba lagi</button></Alert>
                         )}
                         {draft.date && !isRevision && deadlineReady && (initialDeadlinePassed ? (
-                          <Alert tone="danger" title="Batas pengajuan telah lewat" className="lembur-deadline-card">{initialDeadlineMessage(draft.date, deadlineInfo)} Pilih tanggal yang masih dalam batas H+{deadlineInfo.effectiveSubmissionDays}.</Alert>
+                          <Alert tone="danger" title="Batas pengajuan telah lewat" className="lembur-deadline-card">{initialDeadlineMessage(draft.date, deadlineInfo)} Ubah Tanggal Lembur ke tanggal yang masih dalam batas H+{deadlineInfo.effectiveSubmissionDays}. Data lain tetap tersimpan di draf.</Alert>
                         ) : <Alert tone="info" className="lembur-deadline-helper">Batas pengajuan H+{deadlineInfo.effectiveSubmissionDays}: {formatPontianakDate(initialDeadline)}, pukul 23:59 WITA{deadlineInfo.temporaryIsActive ? ' · toleransi sementara aktif' : ''}</Alert>)}
                        {activeRevisionExpired && <Alert tone="danger" title="Batas revisi telah lewat" className="lembur-deadline-card">Transaksi Lembur sudah kedaluwarsa.</Alert>}
                   </div>
